@@ -53,7 +53,7 @@ input[type=range]{accent-color:var(--accent);min-height:36px;width:100%}
   background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0))}
 .viewtabs button{min-height:38px;padding:6px 13px;font-size:14px;color:var(--muted);background:transparent;border-color:transparent}
 .viewtabs button.on{background:rgba(95,198,221,.16);border-color:rgba(95,198,221,.45);color:#dff4fa}
-.stage{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden}
+.stage{position:relative;--ar:1.7778;aspect-ratio:var(--ar);background:#000;overflow:hidden;margin-inline:auto;width:100%}
 .stage.split{display:grid;grid-template-columns:1fr 1fr}
 .stage.split .pane{position:relative;overflow:hidden}
 .pane{position:absolute;inset:0}
@@ -61,17 +61,27 @@ input[type=range]{accent-color:var(--accent);min-height:36px;width:100%}
 .pane.hidden{display:none}
 video.fill,img.fill,canvas.fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 canvas.fill{object-fit:fill}
+/* replay shows the whole captured frame, never re-cropped by the split pane */
+#replayPane video.fill,#replayPane img.fill{object-fit:contain;background:#000}
 #overlay{pointer-events:none}
 .empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;
   text-align:center;padding:24px;color:var(--muted);background:radial-gradient(ellipse at 50% 120%,#123528 0,#0a141b 55%,#060a0d 100%)}
 .empty .big{font-size:22px;font-weight:700;color:var(--ink)}
 .empty p{margin:0;max-width:520px;line-height:1.6;font-size:14px}
-.hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:5}
-.hud .pill{background:rgba(6,12,16,.72);backdrop-filter:blur(4px)}
+.hud{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;flex-wrap:nowrap;z-index:5;pointer-events:none}
+.hud .pill{background:rgba(6,12,16,.72);backdrop-filter:blur(4px);padding:5px 10px;min-height:28px;min-width:0;
+  font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hudState{color:var(--ink);font-weight:700}
+#livePane .hud{opacity:0;transition:opacity .25s}
+#livePane.cam-on .hud{opacity:1}
 .replaybar{display:none;gap:8px;align-items:center;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
 .replaybar.show{display:flex}
 .replaybar input[type=range]{flex:1;min-width:120px;width:auto}
 .controls{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.controls button{white-space:nowrap}
+.controls .upload-wrap{display:inline-flex}
+#startCamBtn{display:none}
+body.cam-on #startCamBtn{display:block}
 .controls .spacer{flex:1}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;
   box-shadow:0 18px 44px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(14px)}
@@ -107,14 +117,18 @@ th:first-child,td:first-child{text-align:left}
 .hist-wrap{overflow-x:auto;max-width:100%}
 .hist-empty{color:var(--muted);font-size:14px;padding:8px 0}
 .del{min-height:36px;padding:4px 10px;font-size:12px}
-.msg{display:none;margin:0 12px 12px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.55;
-  background:rgba(255,182,72,.12);border:1px solid rgba(255,182,72,.45);color:#ffd9a0}
+.msg{display:none;position:fixed;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;
+  bottom:max(calc(env(safe-area-inset-bottom,0px) + 14px),calc(var(--bottom-padding,0px) + 14px));
+  width:min(560px,calc(100vw - 28px));padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.55;
+  text-align:center;background:rgba(24,20,10,.92);border:1px solid rgba(255,182,72,.5);color:#ffd9a0;
+  box-shadow:0 14px 36px rgba(0,0,0,.5)}
 .msg.show{display:block}
 .data-view{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--panel)}
 .data-view .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 
 #livePane{touch-action:none}
-.detect{border-top:1px solid var(--line);padding:12px 14px;background:rgba(255,255,255,.025)}
+.detect{border-top:1px solid var(--line);padding:10px 14px 12px;background:rgba(255,255,255,.025)}
+.detect .confgrid{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px}
 .detect-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-bottom:10px}
 .detect-head b{font-size:15px}
 .detect-head span{color:var(--muted);font-size:12.5px;line-height:1.5;flex:1;min-width:200px}
@@ -130,10 +144,39 @@ th:first-child,td:first-child{text-align:left}
 .qchip.bad{color:var(--red);border-color:rgba(255,122,114,.55)}
 button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221,.16)}
 @media(max-width:560px){
-  .stage{aspect-ratio:4/3}
-  .stage.split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .stage{--ar:1.6}
+  .stage.split{grid-template-columns:1fr;grid-template-rows:1fr 1fr;aspect-ratio:calc(var(--ar)/2)}
   .tile .value{font-size:25px}.tile.hero .value{font-size:36px}
-  .controls button{flex:1 1 42%}
+  .topbar{gap:8px}
+  .seg button{padding:6px 14px}
+  .status{gap:6px}
+  .status .pill{padding:5px 9px;font-size:12px;min-height:30px;white-space:nowrap}
+  .viewtabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px}
+  .viewtabs button{min-height:36px;padding:5px 2px;font-size:13px;white-space:nowrap;overflow:hidden}
+  .empty{padding:18px 16px;gap:8px}
+  .empty .big{font-size:19px}
+  .empty p{font-size:13px;line-height:1.55}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+  .controls .spacer{display:none}
+  .controls button{width:100%;min-width:0;padding:8px 6px;font-size:14.5px}
+  .controls .upload-wrap{display:block;min-width:0}
+  body.cam-on #exportBtn{grid-column:span 2}
+  .detect{padding:10px 12px}
+  .detect .confgrid{grid-template-columns:1fr}
+  .detect-head{flex-direction:column;gap:3px;margin-bottom:8px}
+  .detect-head span{min-width:0}
+  .confrow{grid-template-columns:56px minmax(0,1fr) 40px;gap:8px}
+  .hud .pill{font-size:12px;padding:4px 8px}
+  .replaybar #backLive{flex:1 1 100%}
+  table{font-size:12px}
+  th,td{padding:7px 3px}
+  th:nth-child(5),td:nth-child(5){display:none}
+  .del{padding:4px 7px}
+}
+@media(orientation:landscape) and (max-height:540px){
+  .stage{width:min(100%,calc(66dvh*var(--ar,1.7778)))}
+  .viewtabs{padding:6px 8px}
+  .viewtabs button{min-height:34px}
 }
 </style>
 </head>
@@ -158,7 +201,7 @@ button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221
           <button data-view="live" class="on">即時影像</button>
           <button data-view="range">3D 練習場</button>
           <button data-view="side">側面軌跡</button>
-          <button data-view="top">俯視落點／散布</button>
+          <button data-view="top" title="俯視落點／散布">俯視落點</button>
           <button data-view="split">分割畫面</button>
           <button data-view="data">數據面板</button>
           <button data-view="green">推桿果嶺</button>
@@ -169,8 +212,8 @@ button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221
             <canvas id="overlay" class="fill"></canvas>
             <div class="hud">
               <span class="pill" id="hudState">待機</span>
-              <span class="pill" id="hudBall">球：搜尋中</span>
-              <span class="pill" id="hudClub">桿頭：未偵測</span>
+              <span class="pill" id="hudBall">球 搜尋中</span>
+              <span class="pill" id="hudClub">桿頭 —</span>
             </div>
             <div class="empty" id="camEmpty">
               <div class="big">單機側面即時影像</div>
@@ -199,8 +242,20 @@ button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221
           </select>
           <button id="backLive">回即時影像</button>
         </div>
-        <div class="msg" id="msg"></div>
-        <div class="controls">
+        <div class="detect" id="detectPanel">
+          <div class="detect-head"><b id="detState">自動偵測待機</b><span id="detMsg">開啟攝影機後，拖曳框選擊球區，系統會自動尋找白球並追蹤桿頭。信心不足時會明確降級，不會假裝準確。</span></div>
+          <div class="confgrid">
+          <div class="confrow"><span>球體信心</span><div class="confbar"><i id="ballConfBar"></i></div><b id="ballConfVal">—</b></div>
+          <div class="confrow"><span>桿頭信心</span><div class="confbar club"><i id="clubConfBar"></i></div><b id="clubConfVal">—</b></div>
+          </div>
+          <div class="qchips">
+            <span class="qchip" id="qLight">光線 —</span>
+            <span class="qchip" id="qBg">背景 —</span>
+            <span class="qchip" id="qRoi">擊球區 —</span>
+            <span class="qchip" id="qDist">距離 —</span>
+          </div>
+        </div>
+<div class="controls">
           <button class="primary" id="startCamBtn">開啟攝影機</button>
           <button id="autoBtn">自動偵測球</button>
           <button id="roiBtn" class="mode-on">框選擊球區</button>
@@ -209,22 +264,12 @@ button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221
           <button class="warn" id="manualBtn">手動觸發</button>
           <button id="demoBtn">示範擊球</button>
           <span class="spacer"></span>
-          <label style="display:inline-flex"><button id="uploadBtn" type="button">上傳影片</button>
+          <label class="upload-wrap"><button id="uploadBtn" type="button">上傳影片</button>
             <input type="file" id="uploadInput" accept="video/*" hidden></label>
           <button id="exportBtn">匯出 HTML</button>
         </div>
-        <div class="detect" id="detectPanel">
-          <div class="detect-head"><b id="detState">自動偵測待機</b><span id="detMsg">開啟攝影機後，拖曳框選擊球區，系統會自動尋找白球並追蹤桿頭。信心不足時會明確降級，不會假裝準確。</span></div>
-          <div class="confrow"><span>球體信心</span><div class="confbar"><i id="ballConfBar"></i></div><b id="ballConfVal">—</b></div>
-          <div class="confrow"><span>桿頭信心</span><div class="confbar club"><i id="clubConfBar"></i></div><b id="clubConfVal">—</b></div>
-          <div class="qchips">
-            <span class="qchip" id="qLight">光線 —</span>
-            <span class="qchip" id="qBg">背景 —</span>
-            <span class="qchip" id="qRoi">擊球區 —</span>
-            <span class="qchip" id="qDist">距離 —</span>
-          </div>
-        </div>
-      </div>
+        <div class="msg" id="msg"></div>
+              </div>
 
       <div class="panel" style="margin-top:14px">
         <h2>歷史擊球 <span class="sub">存在這台裝置的瀏覽器</span></h2>
@@ -309,7 +354,11 @@ var state={
 };
 try{ state.history=JSON.parse(localStorage.getItem("balltrack-shots-v1")||"[]"); }catch(e){ state.history=[]; }
 function saveHistory(){ try{ localStorage.setItem("balltrack-shots-v1",JSON.stringify(state.history.slice(0,200))); }catch(e){} }
-function showMsg(t){ var m=$("msg"); if(!t){m.className="msg";m.textContent="";return;} m.textContent=t; m.className="msg show"; }
+var msgTimer=null;
+function showMsg(t){ var m=$("msg"); if(msgTimer)clearTimeout(msgTimer);
+  if(!t){m.className="msg";m.textContent="";return;}
+  m.textContent=t; m.className="msg show";
+  msgTimer=setTimeout(function(){m.className="msg";m.textContent="";},5200); }
 
 /* ---------- flight / putting simulation ---------- */
 function simulateFlight(s){
@@ -1315,6 +1364,9 @@ function startCamera(){
     state.stream=stream;
     var v=$("cam");v.srcObject=stream;
     $("camEmpty").style.display="none";
+    $("livePane").classList.add("cam-on");document.body.classList.add("cam-on");
+    v.onloadedmetadata=syncStageAspect;v.onresize=syncStageAspect;
+    syncStageAspect();
     $("camDot").className="dot live";$("camState").textContent="即時影像中";
     $("armBtn").disabled=false;$("startCamBtn").textContent="重新開啟攝影機";
     showMsg("拖曳框選擊球區（包住球與桿頭通過範圍），系統會自動尋找白球。");
@@ -1346,27 +1398,84 @@ function frameLoop(now){
     if(now-state.snapT>100){state.snapT=now;takeSnapshot(v,now);}
   }
   analyzeFrame(v,now); /* detection runs whenever the camera is on */
-  drawOverlay();
+  if(state.view==="live")drawOverlay();
 }
 function takeSnapshot(v,now){
-  var c=document.createElement("canvas");c.width=480;c.height=270;
-  c.getContext("2d").drawImage(v,0,0,480,270);
+  var crop=visibleCrop(v),c=document.createElement("canvas");
+  c.width=480;c.height=Math.max(120,Math.round(480*crop.h/crop.w*(v.videoHeight||720)/(v.videoWidth||1280)));
+  var vw=v.videoWidth||1280,vh=v.videoHeight||720;
+  c.getContext("2d").drawImage(v,crop.x*vw,crop.y*vh,crop.w*vw,crop.h*vh,0,0,c.width,c.height);
   state.snapshots.push({t:now,url:c.toDataURL("image/jpeg",0.55)});
   while(state.snapshots.length&&now-state.snapshots[0].t>10000)state.snapshots.shift();
 }
 
+/* ---- display <-> video coordinate mapping (object-fit:cover) ----
+   Detection coordinates are normalized to the *visible* stage area.
+   When the stage aspect or the video aspect changes (resize, rotation,
+   camera starting), the cover crop changes, so every stored point is
+   remapped through video-normalized coordinates to stay on the same
+   real-world spot. Stage aspect follows the video aspect (clamped),
+   which keeps the crop at (nearly) the full frame. */
+function liveAspect(){
+  /* Aspect of the live-video pane. In split view the live pane is hidden
+     (replay + simulator show instead) and the stage box itself changes
+     shape, so read the pane aspect from --ar, not the stage rectangle:
+     detection coordinates must not move when switching views. */
+  var ar=parseFloat(getComputedStyle($("stage")).getPropertyValue("--ar"));
+  if(ar>0.2)return ar;
+  var r=$("livePane").getBoundingClientRect();
+  return r.width/Math.max(1,r.height);
+}
+function cropFor(pa,sa){
+  if(sa>pa){var w=pa/sa;return {x:(1-w)/2,y:0,w:w,h:1};}
+  var h=sa/pa;return {x:0,y:(1-h)/2,w:1,h:h};
+}
+function visibleCrop(v){
+  var sa=(v.videoWidth||1280)/Math.max(1,v.videoHeight||720);
+  return cropFor(liveAspect(),sa);
+}
+function syncStageAspect(){
+  var v=$("cam");
+  if(!v.videoWidth||!v.videoHeight)return;
+  var ar=clamp(v.videoWidth/v.videoHeight,1.15,1.95);
+  $("stage").style.setProperty("--ar",ar.toFixed(4));
+  requestAnimationFrame(function(){drawOverlay();drawSim(1);});
+}
+var lastCropKey=null;
+function remapCoords(oldCrop,newCrop){
+  var sx=oldCrop.w/newCrop.w,sy=oldCrop.h/newCrop.h;
+  function pt(o){ if(!o)return;
+    o.x=(oldCrop.x+o.x*oldCrop.w-newCrop.x)/newCrop.w;
+    o.y=(oldCrop.y+o.y*oldCrop.h-newCrop.y)/newCrop.h; }
+  function rect(o){ if(!o)return; pt(o); o.w*=sx; o.h*=sy; }
+  rect(state.roi);rect(state.roiDraft);
+  var b=state.ballLock;pt(b);pt(b.cand);
+  if(b.candX>=0){var c={x:b.candX,y:b.candY};pt(c);b.candX=c.x;b.candY=c.y;}
+  if(b.r)b.r*=sx;
+  var club=state.clubTrack;pt(club);club.w*=sx;club.h*=sy;
+  pt(state.ball);pt(state.club);
+  (state.clubTrail||[]).forEach(pt);
+  (state.trail||[]).forEach(pt);
+  if(impactPending){pt(impactPending.origin);
+    impactPending.points.forEach(pt);impactPending.clubPts.forEach(pt);}
+  prevData=null;bgGrid=null;
+}
 /* grab the visible (object-fit:cover) region into the sample canvas */
 function grabFrame(v){
-  var pane=$("livePane").getBoundingClientRect();
-  var pa=pane.width/Math.max(1,pane.height);
+  var pa=liveAspect();
   var newSH=clamp(Math.round(SW/pa),120,360);
   if(newSH!==SH){
     SH=newSH;GH=Math.floor(SH/2);sample.height=SH;
     prevData=null;bgGrid=null;
   }
   var vw=v.videoWidth||1280,vh=v.videoHeight||720,sa=vw/vh;
-  var sx=0,sy=0,sw=vw,sh=vh;
-  if(sa>pa){sw=vh*pa;sx=(vw-sw)/2;}else{sh=vw/pa;sy=(vh-sh)/2;}
+  var crop=cropFor(pa,sa),key=pa.toFixed(3)+"/"+sa.toFixed(3);
+  if(lastCropKey&&lastCropKey!==key){
+    var parts=lastCropKey.split("/");
+    remapCoords(cropFor(parseFloat(parts[0]),parseFloat(parts[1])),crop);
+  }
+  lastCropKey=key;
+  var sx=crop.x*vw,sy=crop.y*vh,sw=crop.w*vw,sh=crop.h*vh;
   var ctx=sample.getContext("2d",{willReadFrequently:true});
   ctx.drawImage(v,sx,sy,sw,sh,0,0,SW,SH);
   try{return ctx.getImageData(0,0,SW,SH).data;}catch(e){return null;}
@@ -1614,7 +1723,7 @@ function startImpact(now,origin,reason){
     ballConf:state.ballLock.conf,clubConf:state.clubTrack.conf};
   state.trail=impactPending.points;
   state.ballLock.locked=false;state.ballLock.manual=false;state.ballLock.stable=0;
-  $("hudState").textContent="已擊球 — 追蹤球體中";
+  $("hudState").textContent="已擊球";
 }
 function trackPostBall(now){
   var ip=impactPending,putt=state.mode==="putt";
@@ -1734,9 +1843,9 @@ function updateDetUI(now){
   var cc=club.visible?Math.round(club.conf*100):0;
   $("ballConfBar").style.width=bc+"%";$("ballConfVal").textContent=bc?bc+"%":"—";
   $("clubConfBar").style.width=cc+"%";$("clubConfVal").textContent=cc?cc+"%":"—";
-  $("hudBall").textContent=b.locked?("球：已鎖定 "+bc+"%"+(b.manual?"（手動）":"")):"球：搜尋中";
-  $("hudClub").textContent=club.visible?("桿頭：追蹤中 "+cc+"%"):"桿頭：未偵測";
-  if(state.armed&&!impactPending)$("hudState").textContent=st;
+  $("hudBall").textContent=b.locked?("球 "+bc+"%"+(b.manual?" 手動":"")):"球 搜尋中";
+  $("hudClub").textContent=club.visible?("桿頭 "+cc+"%"):"桿頭 —";
+  $("hudState").textContent=impactPending?"已擊球":state.armed?"待命中":"待機";
 }
 /* ---------- velocity fitting + shot computation ---------- */
 function fitVelocity(pts){
@@ -1756,8 +1865,7 @@ function finishImpact(pts,clubPts,source,meta){
   state.impactAt=performance.now();
   var putt=state.mode==="putt";
   var frameW=parseFloat($("frameWidth").value);
-  var pane=$("livePane").getBoundingClientRect();
-  var frameH=frameW*(pane.height/Math.max(1,pane.width));
+  var frameH=frameW/Math.max(0.2,liveAspect());
   var impactT=meta?meta.t:(pts&&pts.length?pts[0].t:performance.now());
   var ballPts=(pts||[]).filter(function(p){return p.t<=impactT+(putt?380:300);});
   var vel=fitVelocity(ballPts);
@@ -1806,7 +1914,7 @@ function finishImpact(pts,clubPts,source,meta){
   captureReplay();
   setView(putt?"green":"range");
   animateSim();
-  $("hudState").textContent="已擊球，待命中";
+  $("hudState").textContent="已擊球";
   state.detMsg="球速 "+fmt(ballSpeed,1)+" mph"+
     (putt?"":" · 起飛角 "+fmt(launch,1)+"°")+
     " · 桿速 "+fmt(clubSpeed,1)+" mph。球信心 "+Math.round(ballConf*100)+
@@ -1878,99 +1986,131 @@ function startRecorder(){
     },25000);
   }catch(e){state.recorder=null;}
 }
-/* ---------- overlay: ROI, ball lock, club box, trails ---------- */
-function overlayLabel(ctx,x,y,text,color,H){
-  ctx.font="700 "+Math.max(12,H*0.032)+"px sans-serif";
-  var w=ctx.measureText(text).width+14,h=Math.max(20,H*0.052);
-  x=clamp(x,4,ctx.canvas.width-w-4);y=clamp(y,4,ctx.canvas.height-h-4);
-  ctx.fillStyle="rgba(6,12,16,.78)";
-  ctx.beginPath();ctx.rect(x,y,w,h);ctx.fill();
+/* ---------- overlay: ROI, ball lock, club box, trails ----------
+   Drawn in CSS pixels (scaled by devicePixelRatio) so line weights and
+   label sizes stay legible and identical on phone and desktop. All
+   coordinates are normalized to the visible stage area, which is the
+   same region grabFrame() samples from the cover-cropped video. */
+function overlayLabel(ctx,x,y,text,color,W,H){
+  ctx.font="700 12px sans-serif";
+  var w=ctx.measureText(text).width+14,h=21;
+  x=clamp(x,4,Math.max(4,W-w-4));y=clamp(y,4,Math.max(4,H-h-4));
+  rr(ctx,x,y,w,h,6);
+  ctx.fillStyle="rgba(6,12,16,.78)";ctx.fill();
   ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
-  ctx.fillStyle="#f2f7f5";ctx.textBaseline="middle";
-  ctx.fillText(text,x+7,y+h/2+1);
+  ctx.fillStyle="#f2f7f5";ctx.textBaseline="middle";ctx.textAlign="left";
+  ctx.fillText(text,x+7,y+h/2+0.5);
   ctx.textBaseline="alphabetic";
+  return {x:x,y:y,w:w,h:h};
+}
+function labelsOverlap(a,b){
+  return a&&b&&a.x<b.x+b.w+4&&b.x<a.x+a.w+4&&a.y<b.y+b.h+4&&b.y<a.y+a.h+4;
 }
 function drawOverlay(){
   var c=$("overlay"),pane=$("livePane");
   var r=pane.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
-  if(r.width<10)return;
-  if(c.width!==Math.round(r.width*dpr)){c.width=r.width*dpr;c.height=r.height*dpr;}
-  var ctx=c.getContext("2d"),W=c.width,H=c.height;
+  if(r.width<10||r.height<10)return;
+  var pw=Math.round(r.width*dpr),ph=Math.round(r.height*dpr);
+  if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
+  var ctx=c.getContext("2d"),W=r.width,H=r.height;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,W,H);
   if(!state.stream)return;
   var roi=state.roiDraft||state.roi;
-  /* ROI */
-  ctx.strokeStyle="rgba(95,198,221,.9)";ctx.lineWidth=2;ctx.setLineDash([9,6]);
-  ctx.strokeRect(roi.x*W,roi.y*H,roi.w*W,roi.h*H);ctx.setLineDash([]);
-  ctx.fillStyle="#5fc6dd";
-  [[roi.x,roi.y],[roi.x+roi.w,roi.y],[roi.x,roi.y+roi.h],[roi.x+roi.w,roi.y+roi.h]]
-  .forEach(function(p){ctx.fillRect(p[0]*W-5,p[1]*H-5,10,10);});
-  overlayLabel(ctx,roi.x*W+6,roi.y*H+6,"擊球區 ROI","rgba(95,198,221,.7)",H);
-  var b=state.ballLock,club=state.clubTrack;
+  var rx=roi.x*W,ry=roi.y*H,rw=roi.w*W,rh=roi.h*H;
+  /* ROI: quiet dashed frame + solid corner ticks, no text label */
+  ctx.strokeStyle="rgba(95,198,221,.5)";ctx.lineWidth=1.5;ctx.setLineDash([7,6]);
+  ctx.strokeRect(rx,ry,rw,rh);ctx.setLineDash([]);
+  ctx.strokeStyle="rgba(95,198,221,.95)";ctx.lineWidth=2.5;ctx.lineCap="round";
+  var tick=Math.min(20,rw/4,rh/4);
+  [[rx,ry,1,1],[rx+rw,ry,-1,1],[rx,ry+rh,1,-1],[rx+rw,ry+rh,-1,-1]]
+  .forEach(function(q){
+    ctx.beginPath();
+    ctx.moveTo(q[0]+q[2]*tick,q[1]);ctx.lineTo(q[0],q[1]);ctx.lineTo(q[0],q[1]+q[3]*tick);
+    ctx.stroke();
+  });
+  var b=state.ballLock,club=state.clubTrack,ballLabel=null;
   /* scanning line while searching */
   if(!b.locked&&!impactPending){
-    var sx=(roi.x+roi.w*((performance.now()/1500)%1))*W;
-    ctx.strokeStyle="rgba(67,217,163,.55)";ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(sx,roi.y*H);ctx.lineTo(sx,(roi.y+roi.h)*H);ctx.stroke();
+    var sx=(roi.x+roi.w*((performance.now()/1600)%1))*W;
+    ctx.strokeStyle="rgba(67,217,163,.35)";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(sx,ry);ctx.lineTo(sx,ry+rh);ctx.stroke();
     if(b.cand){
-      ctx.strokeStyle="rgba(67,217,163,.8)";ctx.setLineDash([5,5]);ctx.lineWidth=2;
-      ctx.beginPath();
-      ctx.ellipse(b.cand.x*W,b.cand.y*H,b.cand.r/320*W,b.cand.r/SH*H,0,0,7);
-      ctx.stroke();ctx.setLineDash([]);
-      overlayLabel(ctx,b.cand.x*W+12,b.cand.y*H-30,
-        "候選球 "+Math.round(b.conf*100)+"%","rgba(67,217,163,.7)",H);
+      var cr=Math.max(10,b.cand.r/320*W);
+      ctx.strokeStyle="rgba(67,217,163,.85)";ctx.setLineDash([5,5]);ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(b.cand.x*W,b.cand.y*H,cr,0,7);ctx.stroke();ctx.setLineDash([]);
+      ballLabel=overlayLabel(ctx,b.cand.x*W-cr,b.cand.y*H-cr-27,
+        "候選球 "+Math.round(b.conf*100)+"%","rgba(67,217,163,.7)",W,H);
     }
   }
   /* club trail */
   if(state.clubTrail.length>1){
-    ctx.strokeStyle="rgba(242,185,92,.75)";ctx.lineWidth=2.5;ctx.beginPath();
+    ctx.strokeStyle="rgba(242,185,92,.7)";ctx.lineWidth=2.5;ctx.lineJoin="round";
+    ctx.beginPath();
     state.clubTrail.forEach(function(q,i){
       if(i===0)ctx.moveTo(q.x*W,q.y*H);else ctx.lineTo(q.x*W,q.y*H);
     });ctx.stroke();
   }
-  /* locked ball + target line */
+  /* locked ball: ring, short ticks, short target arrow, label above */
   if(b.locked){
-    var bx=b.x*W,by=b.y*H,brx=b.r/320*W,bry=b.r/SH*H;
-    ctx.strokeStyle="rgba(95,198,221,.65)";ctx.lineWidth=2;ctx.setLineDash([8,7]);
-    ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(W*0.97,by);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle="#5fc6dd";ctx.font="700 "+Math.max(12,H*0.03)+"px sans-serif";
-    ctx.fillText("目標方向 →",W*0.8,by-10);
+    var bx=b.x*W,by=b.y*H,br=Math.max(11,b.r/320*W);
+    ctx.strokeStyle="rgba(95,198,221,.8)";ctx.lineWidth=2;
+    var ax2=Math.min(W-8,bx+br+46);
+    ctx.beginPath();ctx.moveTo(bx+br+4,by);ctx.lineTo(ax2,by);ctx.stroke();
+    ctx.fillStyle="rgba(95,198,221,.9)";
+    ctx.beginPath();ctx.moveTo(ax2,by);ctx.lineTo(ax2-8,by-4.5);ctx.lineTo(ax2-8,by+4.5);
+    ctx.closePath();ctx.fill();
     ctx.strokeStyle="#43d9a3";ctx.lineWidth=2.5;
-    ctx.beginPath();ctx.ellipse(bx,by,Math.max(10,brx),Math.max(10,bry),0,0,7);ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(bx-Math.max(16,brx+7),by);ctx.lineTo(bx+Math.max(16,brx+7),by);
-    ctx.moveTo(bx,by-Math.max(16,bry+7));ctx.lineTo(bx,by+Math.max(16,bry+7));
-    ctx.stroke();
-    overlayLabel(ctx,bx+14,by-36,
-      "球 "+Math.round(b.conf*100)+"%"+(b.manual?"（手動）":""),
-      "rgba(67,217,163,.8)",H);
+    ctx.beginPath();ctx.arc(bx,by,br,0,7);ctx.stroke();
+    ctx.lineWidth=2;
+    [[0,-1],[0,1],[-1,0]].forEach(function(d){
+      ctx.beginPath();
+      ctx.moveTo(bx+d[0]*(br+3),by+d[1]*(br+3));
+      ctx.lineTo(bx+d[0]*(br+10),by+d[1]*(br+10));
+      ctx.stroke();
+    });
+    var ly=by-br-27;if(ly<34)ly=by+br+8; /* keep clear of the HUD bar */
+    ballLabel=overlayLabel(ctx,bx-br,ly,
+      "球 "+Math.round(b.conf*100)+"%"+(b.manual?" 手動":""),
+      "rgba(67,217,163,.8)",W,H);
   }
-  /* club head box, centre, velocity arrow */
+  /* club head box, centre, velocity arrow, label below (ball label is above) */
   if(club.visible){
-    var cx2=club.x*W,cy2=club.y*H,cw=club.w*W,ch=club.h*H;
+    var cx2=club.x*W,cy2=club.y*H;
+    var cw=Math.max(22,club.w*W),ch=Math.max(18,club.h*H);
     ctx.strokeStyle="#f2b95c";ctx.lineWidth=2.5;
     ctx.strokeRect(cx2-cw/2,cy2-ch/2,cw,ch);
     ctx.fillStyle="#f2b95c";
-    ctx.beginPath();ctx.arc(cx2,cy2,4,0,7);ctx.fill();
+    ctx.beginPath();ctx.arc(cx2,cy2,3.5,0,7);ctx.fill();
     var sp=Math.sqrt(club.vx*club.vx+club.vy*club.vy);
     if(sp>60){
-      var ax=cx2+clamp(club.vx/SW*W*0.14,-W*0.22,W*0.22);
-      var ay=cy2+clamp(club.vy/SH*H*0.14,-H*0.22,H*0.22);
-      ctx.strokeStyle="#f2b95c";ctx.lineWidth=3;
-      ctx.beginPath();ctx.moveTo(cx2,cy2);ctx.lineTo(ax,ay);ctx.stroke();
-      var ang=Math.atan2(ay-cy2,ax-cx2);
+      var vx2=cx2+clamp(club.vx/SW*W*0.14,-W*0.2,W*0.2);
+      var vy2=cy2+clamp(club.vy/SH*H*0.14,-H*0.2,H*0.2);
+      ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx2,cy2);ctx.lineTo(vx2,vy2);ctx.stroke();
+      var ang=Math.atan2(vy2-cy2,vx2-cx2);
       ctx.beginPath();
-      ctx.moveTo(ax,ay);
-      ctx.lineTo(ax-11*Math.cos(ang-0.45),ay-11*Math.sin(ang-0.45));
-      ctx.lineTo(ax-11*Math.cos(ang+0.45),ay-11*Math.sin(ang+0.45));
+      ctx.moveTo(vx2,vy2);
+      ctx.lineTo(vx2-11*Math.cos(ang-0.45),vy2-11*Math.sin(ang-0.45));
+      ctx.lineTo(vx2-11*Math.cos(ang+0.45),vy2-11*Math.sin(ang+0.45));
       ctx.closePath();ctx.fill();
     }
-    overlayLabel(ctx,cx2-cw/2,cy2-ch/2-34,
-      "桿頭 "+Math.round(club.conf*100)+"%","rgba(242,185,92,.85)",H);
+    var clubText="桿頭 "+Math.round(club.conf*100)+"%";
+    ctx.font="700 12px sans-serif";
+    var clw=ctx.measureText(clubText).width+14;
+    var clx=clamp(cx2-cw/2,4,Math.max(4,W-clw-4));
+    var cly=cy2+ch/2+7;
+    if(cly+25>H)cly=cy2-ch/2-28;
+    cly=clamp(cly,4,Math.max(4,H-25));
+    if(labelsOverlap({x:clx,y:cly,w:clw,h:21},ballLabel)){
+      cly=ballLabel.y+ballLabel.h+6;
+      if(cly+25>H)cly=Math.max(34,ballLabel.y-27);
+    }
+    overlayLabel(ctx,clx,cly,clubText,"rgba(242,185,92,.85)",W,H);
   }
   /* flying / rolling ball trail */
   if(state.trail.length>1){
-    ctx.strokeStyle="#ffd23e";ctx.lineWidth=3;ctx.beginPath();
+    ctx.strokeStyle="#ffd23e";ctx.lineWidth=3;ctx.lineJoin="round";
+    ctx.beginPath();
     state.trail.forEach(function(q,i){
       if(i===0)ctx.moveTo(q.x*W,q.y*H);else ctx.lineTo(q.x*W,q.y*H);
     });ctx.stroke();
@@ -2024,7 +2164,7 @@ $("armBtn").addEventListener("click",function(){
     state.bufStart=performance.now();state.snapshots=[];prevData=null;
     b.textContent="停止待命";b.classList.add("warn");
     $("camDot").className="dot armed";$("camState").textContent="持續待命，偵測擊球中";
-    $("hudState").textContent="待命中 — 打吧";
+    $("hudState").textContent="待命中";
     startRecorder();
     showMsg(state.ballLock.locked?"":"球尚未鎖定，系統仍在自動搜尋；鎖定（綠圈）後再擊球，數據才可信。");
   }else{
@@ -2086,7 +2226,7 @@ $("livePane").addEventListener("pointerdown",function(e){
     var b=state.ballLock;
     b.locked=true;b.manual=true;b.x=pos.x;b.y=pos.y;b.conf=0.5;b.missed=0;
     state.ball={x:pos.x,y:pos.y};
-    $("hudBall").textContent="球：手動修正";
+    $("hudBall").textContent="球 手動";
     showMsg("球位已手動修正。桿頭仍由系統自動追蹤；按「自動偵測球」可回到自動鎖定。");
     drawOverlay();return;
   }
@@ -2182,7 +2322,17 @@ $("exportJsonBtn").addEventListener("click",function(){
 $("clearHistBtn").addEventListener("click",function(){
   state.history=[];saveHistory();renderHistory();drawSim(1);
 });
-window.addEventListener("resize",function(){drawSim(1);drawOverlay();});
+var resizeT=null;
+function onViewportChange(){
+  if(resizeT)clearTimeout(resizeT);
+  resizeT=setTimeout(function(){syncStageAspect();drawSim(1);drawOverlay();},60);
+  drawOverlay();
+}
+window.addEventListener("resize",onViewportChange);
+window.addEventListener("orientationchange",onViewportChange);
+if(window.ResizeObserver){
+  new ResizeObserver(function(){drawOverlay();}).observe($("stage"));
+}
 
 /* init */
 renderTiles();buildSliders();renderHistory();
