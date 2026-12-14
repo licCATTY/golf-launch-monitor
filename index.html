@@ -112,6 +112,23 @@ th:first-child,td:first-child{text-align:left}
 .msg.show{display:block}
 .data-view{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--panel)}
 .data-view .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+
+#livePane{touch-action:none}
+.detect{border-top:1px solid var(--line);padding:12px 14px;background:rgba(255,255,255,.025)}
+.detect-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-bottom:10px}
+.detect-head b{font-size:15px}
+.detect-head span{color:var(--muted);font-size:12.5px;line-height:1.5;flex:1;min-width:200px}
+.confrow{display:grid;grid-template-columns:64px 1fr 44px;gap:10px;align-items:center;margin:6px 0;font-size:12.5px;color:var(--muted)}
+.confbar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.confbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .25s}
+.confbar.club i{background:var(--amber)}
+.confrow b{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.qchip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.qchip.good{color:var(--accent);border-color:rgba(67,217,163,.5)}
+.qchip.mid{color:var(--amber);border-color:rgba(242,185,92,.5)}
+.qchip.bad{color:var(--red);border-color:rgba(255,122,114,.55)}
+button.mode-on{border-color:var(--cyan);color:#dff4fa;background:rgba(95,198,221,.16)}
 @media(max-width:560px){
   .stage{aspect-ratio:4/3}
   .stage.split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
@@ -152,11 +169,12 @@ th:first-child,td:first-child{text-align:left}
             <canvas id="overlay" class="fill"></canvas>
             <div class="hud">
               <span class="pill" id="hudState">待機</span>
-              <span class="pill" id="hudBall">點畫面設定球位</span>
+              <span class="pill" id="hudBall">球：搜尋中</span>
+              <span class="pill" id="hudClub">桿頭：未偵測</span>
             </div>
             <div class="empty" id="camEmpty">
               <div class="big">單機側面即時影像</div>
-              <p>把手機固定在球的側面、打者對側，近拍擊球區，讓球與桿頭都在畫面內，避開揮桿路徑。開啟攝影機後點一下畫面設定球位，再按「開始待命」。</p>
+              <p>把手機固定在球的側面、打者對側，近拍擊球區，避開揮桿路徑。開啟攝影機後拖曳框選擊球區，系統會自動尋找並鎖定白球、追蹤桿頭；鎖定後按「開始待命」即可擊球。</p>
               <button class="primary" id="startCamBtn2">開啟攝影機</button>
             </div>
           </div>
@@ -184,6 +202,9 @@ th:first-child,td:first-child{text-align:left}
         <div class="msg" id="msg"></div>
         <div class="controls">
           <button class="primary" id="startCamBtn">開啟攝影機</button>
+          <button id="autoBtn">自動偵測球</button>
+          <button id="roiBtn" class="mode-on">框選擊球區</button>
+          <button id="manualBallBtn">手動修正球位</button>
           <button id="armBtn" disabled>開始待命</button>
           <button class="warn" id="manualBtn">手動觸發</button>
           <button id="demoBtn">示範擊球</button>
@@ -191,6 +212,17 @@ th:first-child,td:first-child{text-align:left}
           <label style="display:inline-flex"><button id="uploadBtn" type="button">上傳影片</button>
             <input type="file" id="uploadInput" accept="video/*" hidden></label>
           <button id="exportBtn">匯出 HTML</button>
+        </div>
+        <div class="detect" id="detectPanel">
+          <div class="detect-head"><b id="detState">自動偵測待機</b><span id="detMsg">開啟攝影機後，拖曳框選擊球區，系統會自動尋找白球並追蹤桿頭。信心不足時會明確降級，不會假裝準確。</span></div>
+          <div class="confrow"><span>球體信心</span><div class="confbar"><i id="ballConfBar"></i></div><b id="ballConfVal">—</b></div>
+          <div class="confrow"><span>桿頭信心</span><div class="confbar club"><i id="clubConfBar"></i></div><b id="clubConfVal">—</b></div>
+          <div class="qchips">
+            <span class="qchip" id="qLight">光線 —</span>
+            <span class="qchip" id="qBg">背景 —</span>
+            <span class="qchip" id="qRoi">擊球區 —</span>
+            <span class="qchip" id="qDist">距離 —</span>
+          </div>
         </div>
       </div>
 
@@ -227,7 +259,7 @@ th:first-child,td:first-child{text-align:left}
         <div class="field">
           <label>畫面寬度（球所在平面）<b><span id="frameWidthVal">2.4</span> m</b></label>
           <input type="range" id="frameWidth" min="0.8" max="6" step="0.1" value="2.4">
-          <div class="hint">量一下畫面左右邊在擊球平面涵蓋的實際寬度，球速換算靠這個數字。近拍約 1.5–3 m。</div>
+          <div class="hint">量一下畫面左右邊在擊球平面涵蓋的實際寬度，球速與桿速換算靠這個數字。近拍約 1.5–3 m。<span id="roiInfo"></span></div>
         </div>
         <div class="field">
           <label>擊球觸發靈敏度<b><span id="sensVal">50</span></b></label>
@@ -241,8 +273,8 @@ th:first-child,td:first-child{text-align:left}
           <input type="range" id="stimp" min="6" max="14" step="0.5" value="10">
         </div>
         <div class="row">
-          <button id="setBallBtn">設定球位：點畫面</button>
-          <button id="resetBallBtn">球位重置中央</button>
+          <button id="setBallBtn">手動修正球位</button>
+          <button id="resetBallBtn">重新自動搜尋球</button>
         </div>
       </div>
 
@@ -254,9 +286,9 @@ th:first-child,td:first-child{text-align:left}
       <div class="panel">
         <h2>拍攝要點</h2>
         <p class="note" style="margin:0">
-          手機固定腳架、側面近拍擊球區，鎖定對焦與曝光，背景單純、光線充足。
-          即時影像的實際幀率會顯示在上方——幀率越低，球速與角度的可信度越低，畫面會據此標示。
-          推桿時把畫面涵蓋球到球洞方向的滾動範圍。
+          手機固定腳架、側面近拍擊球區，框選 ROI 只包住球與桿頭通過的範圍，背景單純、光線充足，
+          用白色球、桿頭與背景顏色對比越明顯越好找。系統會即時顯示球／桿頭信心與光線、背景、距離品質；
+          信心低時數據會降級標示，請先改善環境再打。推桿時把 ROI 涵蓋球與推桿桿頭，滾動方向朝畫面右側。
         </p>
       </div>
     </div>
@@ -305,7 +337,7 @@ function simulatePutt(s){
   var v=s.ballSpeed/MPH, stimp=parseFloat($("stimp").value);
   var decel=5.5/stimp; /* m/s^2 rolling resistance from stimp */
   var dist=v*v/(2*decel);
-  s.rollDist=dist; s.skid=clamp(dist*0.12,0.03,1.2);
+  s.rollDist=dist; s.skid=s.skidEst?clamp(s.skidEst,0.02,1.5):clamp(dist*0.12,0.03,1.2);
   s.holeDist=parseFloat($("holeDist").value);
   s.pastHole=dist-s.holeDist;
   s.offlineCm=Math.tan(s.direction*Math.PI/180)*s.holeDist*100;
@@ -314,7 +346,8 @@ function simulatePutt(s){
 function finalizeShot(s){
   if(s.mode==="putt")simulatePutt(s); else simulateFlight(s);
   state.shot=s; renderTiles(); buildSliders(); drawSim(1);
-  $("shotMeta").textContent=s.club+" · "+s.source+" · "+new Date(s.time).toLocaleTimeString("zh-TW",{hour12:false});
+  $("shotMeta").textContent=s.club+" · "+s.source+" · "+new Date(s.time).toLocaleTimeString("zh-TW",{hour12:false})+
+    (s.ballConf!=null?" · 球信心 "+Math.round(s.ballConf*100)+"% · 桿頭信心 "+Math.round((s.clubConf||0)*100)+"%":"");
   return s;
 }
 function commitShot(s){
@@ -1229,13 +1262,53 @@ function drawGreen(ctx,W,H,s,p){
   ctx.textBaseline="alphabetic";
 }
 
-/* ---------- camera + motion tracking ---------- */
-var sample=document.createElement("canvas");sample.width=320;sample.height=180;
-var prevData=null,lastFrameT=0,impactPending=null;
+/* ---------- camera + automatic ball / club-head detection ----------
+   Pure browser-side vision, no external libraries:
+   - ROI search for a stationary white ball (brightness, low saturation,
+     background difference, circularity, size, temporal stability)
+   - club-head tracking from frame/background difference connected
+     components with shape scoring and trajectory prediction, rejecting
+     ball, shadow, shoe and shaft look-alikes
+   - after impact, automatic switch to flying / rolling ball tracking
+   Confidence is surfaced everywhere; low confidence degrades honestly. */
+state.roi={x:0.16,y:0.24,w:0.68,h:0.68};
+state.roiDraft=null;
+state.interact="roi"; /* roi | manual */
+state.ballLock={locked:false,manual:false,x:state.ball.x,y:state.ball.y,r:9,
+  conf:0,stable:0,missed:0,lastSeen:0,cand:null,candX:-1,candY:-1};
+state.clubTrack={visible:false,x:0.30,y:0.78,w:0.09,h:0.09,conf:0,
+  vx:0,vy:0,lastSeen:0,missed:0};
+state.detState="自動偵測待機";
+state.detMsg="";
+state.shotMsgUntil=0;
+state.quality={light:null,bg:null,roi:null,dist:null};
+
+var SW=320,SH=180,GW=160,GH=90;
+var sample=document.createElement("canvas");sample.width=SW;sample.height=SH;
+var prevData=null,bgGrid=null,lumGrid=null,satGrid=null,diffGrid=null;
+var roiMean=0,roiStd=0,motionFrac=0,whiteThresh=170;
+var lastAnalyzeT=0,lastHudT=0,impactPending=null;
+
+function resetBallSearch(){
+  var b=state.ballLock;
+  b.locked=false;b.manual=false;b.conf=0;b.stable=0;b.missed=0;b.cand=null;
+  b.candX=-1;b.candY=-1;
+}
+function resetClubTrack(){
+  var c=state.clubTrack;
+  c.visible=false;c.conf=0;c.vx=0;c.vy=0;c.missed=0;
+  state.clubTrail=[];state.preClub=[];
+}
+function distPx(ax,ay,bx,by){
+  var dx=(ax-bx)*SW,dy=(ay-by)*SH;
+  return Math.sqrt(dx*dx+dy*dy);
+}
+
 function startCamera(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     showMsg("這個瀏覽器不支援即時攝影機。請用 HTTPS 網址開啟（例如 GitHub Pages），或改用上傳影片。");return;
   }
+  if(state.stream)state.stream.getTracks().forEach(function(t){t.stop();});
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},
     width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:240,min:24}},audio:false})
   .then(function(stream){
@@ -1244,19 +1317,20 @@ function startCamera(){
     $("camEmpty").style.display="none";
     $("camDot").className="dot live";$("camState").textContent="即時影像中";
     $("armBtn").disabled=false;$("startCamBtn").textContent="重新開啟攝影機";
-    showMsg("");
+    showMsg("拖曳框選擊球區（包住球與桿頭通過範圍），系統會自動尋找白球。");
+    prevData=null;bgGrid=null;resetBallSearch();resetClubTrack();
     var track=stream.getVideoTracks()[0];
     if(track&&track.getSettings){
       var st=track.getSettings();
       if(st.frameRate)$("fpsVal").textContent=Math.round(st.frameRate)+" fps（裝置回報）";
     }
-    requestAnimationFrame(frameLoop);
+    if(!state.loopStarted){state.loopStarted=true;requestAnimationFrame(frameLoop);}
   }).catch(function(err){
     showMsg("無法開啟攝影機（"+(err&&err.name?err.name:"未知錯誤")+"）。請確認已允許權限，並以 HTTPS 網址開啟；也可以先用上傳影片或示範擊球。");
   });
 }
 function frameLoop(now){
-  if(!state.stream)return;
+  if(!state.stream){state.loopStarted=false;return;}
   requestAnimationFrame(frameLoop);
   var v=$("cam");
   if(v.readyState<2)return;
@@ -1270,8 +1344,8 @@ function frameLoop(now){
     var buf=Math.min(10,(now-state.bufStart)/1000);
     $("bufVal").textContent=buf.toFixed(1)+" 秒";
     if(now-state.snapT>100){state.snapT=now;takeSnapshot(v,now);}
-    analyzeFrame(v,now);
   }
+  analyzeFrame(v,now); /* detection runs whenever the camera is on */
   drawOverlay();
 }
 function takeSnapshot(v,now){
@@ -1280,96 +1354,467 @@ function takeSnapshot(v,now){
   state.snapshots.push({t:now,url:c.toDataURL("image/jpeg",0.55)});
   while(state.snapshots.length&&now-state.snapshots[0].t>10000)state.snapshots.shift();
 }
-function analyzeFrame(v,now){
+
+/* grab the visible (object-fit:cover) region into the sample canvas */
+function grabFrame(v){
+  var pane=$("livePane").getBoundingClientRect();
+  var pa=pane.width/Math.max(1,pane.height);
+  var newSH=clamp(Math.round(SW/pa),120,360);
+  if(newSH!==SH){
+    SH=newSH;GH=Math.floor(SH/2);sample.height=SH;
+    prevData=null;bgGrid=null;
+  }
+  var vw=v.videoWidth||1280,vh=v.videoHeight||720,sa=vw/vh;
+  var sx=0,sy=0,sw=vw,sh=vh;
+  if(sa>pa){sw=vh*pa;sx=(vw-sw)/2;}else{sh=vw/pa;sy=(vh-sh)/2;}
   var ctx=sample.getContext("2d",{willReadFrequently:true});
-  ctx.drawImage(v,0,0,320,180);
-  var img;
-  try{img=ctx.getImageData(0,0,320,180);}catch(e){return;}
-  var data=img.data;
-  if(prevData){
-    var sens=parseFloat($("sens").value);
-    var thresh=70-sens*0.45;
-    var bx=state.ball.x*320,by=state.ball.y*180;
-    var near=0,nearN=0,sumX=0,sumY=0,n=0,clubX=0,clubY=0,clubN=0;
-    for(var y=2;y<178;y+=2){
-      for(var x=2;x<318;x+=2){
-        var i=(y*320+x)*4;
-        var diff=Math.abs(data[i]-prevData[i])+Math.abs(data[i+1]-prevData[i+1])+Math.abs(data[i+2]-prevData[i+2]);
-        if(diff>thresh*3){
-          var dx=x-bx,dy=y-by;
-          if(dx*dx+dy*dy<28*28){near+=diff;nearN++;}
-          if(x>bx-6){sumX+=x;sumY+=y;n++;}
-          if(x<bx-8&&Math.abs(y-by)<70){clubX+=x;clubY+=y;clubN++;}
-        }
+  ctx.drawImage(v,sx,sy,sw,sh,0,0,SW,SH);
+  try{return ctx.getImageData(0,0,SW,SH).data;}catch(e){return null;}
+}
+function buildGrids(data){
+  var n=GW*GH;
+  if(!lumGrid||lumGrid.length!==n){
+    lumGrid=new Float32Array(n);satGrid=new Float32Array(n);diffGrid=new Float32Array(n);
+  }
+  var roi=state.roi,sum=0,sum2=0,cnt=0,motion=0;
+  for(var gy=0;gy<GH;gy++){
+    for(var gx=0;gx<GW;gx++){
+      var i=(gy*2*SW+gx*2)*4,g=gy*GW+gx;
+      var r=data[i],gg=data[i+1],b=data[i+2];
+      var lum=0.2126*r+0.7152*gg+0.0722*b;
+      lumGrid[g]=lum;
+      satGrid[g]=Math.max(r,gg,b)-Math.min(r,gg,b);
+      var d=prevData?Math.abs(r-prevData[i])+Math.abs(gg-prevData[i+1])+Math.abs(b-prevData[i+2]):0;
+      diffGrid[g]=d;
+      if(d>90)motion++;
+      var nx=(gx*2+1)/SW,ny=(gy*2+1)/SH;
+      if(nx>=roi.x&&nx<=roi.x+roi.w&&ny>=roi.y&&ny<=roi.y+roi.h){
+        sum+=lum;sum2+=lum*lum;cnt++;
       }
     }
-    if(clubN>14){
-      var cp={x:clubX/clubN/320,y:clubY/clubN/180,t:now};
-      state.club={x:cp.x,y:cp.y};
-      state.preClub.push(cp);
-      state.preClub=state.preClub.filter(function(q){return now-q.t<700;});
+  }
+  roiMean=cnt?sum/cnt:0;
+  roiStd=cnt?Math.sqrt(Math.max(0,sum2/cnt-roiMean*roiMean)):0;
+  motionFrac=motion/n;
+  whiteThresh=clamp(Math.max(roiMean+38,roiMean+roiStd*0.85),148,214);
+  if(!bgGrid||bgGrid.length!==n)bgGrid=new Float32Array(lumGrid);
+}
+/* connected components on the half-resolution grid */
+function components(mask){
+  var seen=new Uint8Array(GW*GH),out=[],stack=[];
+  for(var start=0;start<GW*GH;start++){
+    if(!mask[start]||seen[start])continue;
+    var area=0,sumGx=0,sumGy=0,sumLum=0,cells=[];
+    var minGx=GW,maxGx=0,minGy=GH,maxGy=0;
+    stack.length=0;stack.push(start);seen[start]=1;
+    while(stack.length){
+      var g=stack.pop(),gx=g%GW,gy=(g-gx)/GW;
+      area++;sumGx+=gx;sumGy+=gy;sumLum+=lumGrid[g];cells.push(g);
+      if(gx<minGx)minGx=gx;if(gx>maxGx)maxGx=gx;
+      if(gy<minGy)minGy=gy;if(gy>maxGy)maxGy=gy;
+      if(gx>0&&mask[g-1]&&!seen[g-1]){seen[g-1]=1;stack.push(g-1);}
+      if(gx<GW-1&&mask[g+1]&&!seen[g+1]){seen[g+1]=1;stack.push(g+1);}
+      if(gy>0&&mask[g-GW]&&!seen[g-GW]){seen[g-GW]=1;stack.push(g-GW);}
+      if(gy<GH-1&&mask[g+GW]&&!seen[g+GW]){seen[g+GW]=1;stack.push(g+GW);}
     }
-    if(!impactPending&&now>state.cooldownUntil){
-      var energy=nearN;
-      var need=90-sens*0.7;
-      if(energy>need&&clubN>8){
-        impactPending={t:now,points:[]};
-        $("hudState").textContent="偵測到擊球…";
+    out.push({area:area,cells:cells,minGx:minGx,maxGx:maxGx,minGy:minGy,maxGy:maxGy,
+      cx:(sumGx/area*2+1)/SW,cy:(sumGy/area*2+1)/SH,meanLum:sumLum/area});
+  }
+  return out;
+}
+/* white-ball candidates inside a normalized region */
+function ballCandidates(region){
+  var mask=new Uint8Array(GW*GH);
+  for(var gy=0;gy<GH;gy++)for(var gx=0;gx<GW;gx++){
+    var nx=(gx*2+1)/SW,ny=(gy*2+1)/SH;
+    if(nx<region.x||nx>region.x+region.w||ny<region.y||ny>region.y+region.h)continue;
+    var g=gy*GW+gx;
+    if(lumGrid[g]>whiteThresh&&satGrid[g]<64&&
+       (lumGrid[g]-bgGrid[g]>12||lumGrid[g]>whiteThresh+22))mask[g]=1;
+  }
+  var out=[];
+  components(mask).forEach(function(c){
+    if(c.area<3)return;
+    var wPx=(c.maxGx-c.minGx+1)*2,hPx=(c.maxGy-c.minGy+1)*2;
+    var rPx=Math.sqrt(c.area*4/Math.PI);
+    var fill=c.area/((c.maxGx-c.minGx+1)*(c.maxGy-c.minGy+1));
+    var aspect=wPx/Math.max(1,hPx);
+    if(rPx<2.6||rPx>21||aspect<0.5||aspect>1.9||fill<0.38||wPx>48||hPx>48)return;
+    var circ=clamp((fill-0.38)/0.5,0,1);
+    var aspS=1-clamp(Math.abs(Math.log(aspect))/0.7,0,1);
+    var sizeS=(rPx>=5&&rPx<=13)?1:clamp(1-Math.min(Math.abs(rPx-5),Math.abs(rPx-13))/7,0,1);
+    var bright=clamp((c.meanLum-whiteThresh)/55,0,1);
+    var conf=clamp(0.30*circ+0.20*aspS+0.22*sizeS+0.28*bright,0.05,0.97);
+    out.push({x:c.cx,y:c.cy,r:rPx,conf:conf,meanLum:c.meanLum});
+  });
+  out.sort(function(a,b){return b.conf-a.conf;});
+  return out;
+}
+function updateBallLock(cands,now){
+  var b=state.ballLock;
+  var prev={x:b.x,y:b.y,r:b.r,locked:b.locked};
+  if(b.locked&&b.manual)return {cand:null,jumped:false,prev:prev};
+  if(b.locked){
+    var best=null,bestScore=-1;
+    cands.forEach(function(c){
+      var d=distPx(c.x,c.y,b.x,b.y);
+      if(d>Math.max(30,b.r*3.2))return;
+      var score=c.conf-d/320;
+      if(score>bestScore){bestScore=score;best=c;}
+    });
+    if(best){
+      var jump=distPx(best.x,best.y,b.x,b.y);
+      var jumped=jump>Math.max(12,b.r*1.5);
+      var a=jumped?1:0.55;
+      b.x+=(best.x-b.x)*a;b.y+=(best.y-b.y)*a;b.r+=(best.r-b.r)*0.4;
+      b.conf=b.conf*0.6+best.conf*0.4;b.missed=0;b.lastSeen=now;b.cand=best;
+      state.ball={x:b.x,y:b.y};
+      return {cand:best,jumped:jumped,prev:prev};
+    }
+    b.missed++;b.conf*=0.92;b.cand=null;
+    if(b.missed>50&&!impactPending){resetBallSearch();}
+    return {cand:null,jumped:false,prev:prev};
+  }
+  /* searching: need a stable, round, bright candidate over several frames */
+  var roi=state.roi,chosen=null,chosenConf=0;
+  cands.forEach(function(c){
+    var conf=c.conf;
+    if(c.y>roi.y+roi.h*0.32)conf+=0.04;               /* ball sits low in ROI */
+    if(c.x<roi.x+0.03||c.x>roi.x+roi.w-0.03)conf-=0.10; /* edge artefacts */
+    if(c.y>roi.y+roi.h-0.02)conf-=0.08;
+    if(conf>chosenConf){chosenConf=conf;chosen=c;}
+  });
+  if(chosen){
+    if(b.candX>=0&&distPx(chosen.x,chosen.y,b.candX,b.candY)<Math.max(10,chosen.r*1.6))b.stable++;
+    else b.stable=1;
+    b.candX=chosen.x;b.candY=chosen.y;b.cand=chosen;
+    b.conf=chosenConf*Math.min(1,b.stable/6);
+    if(b.stable>=6&&chosenConf>=0.52){
+      b.locked=true;b.manual=false;b.x=chosen.x;b.y=chosen.y;b.r=chosen.r;
+      b.conf=chosenConf;b.missed=0;b.lastSeen=now;
+      state.ball={x:b.x,y:b.y};
+    }
+  }else{
+    b.stable=0;b.cand=null;b.candX=-1;b.conf*=0.8;
+  }
+  return {cand:chosen,jumped:false,prev:prev};
+}
+/* club-head detection from motion components */
+function detectClub(now,dt){
+  var b=state.ballLock,roi=state.roi,putt=state.mode==="putt";
+  var sens=parseFloat($("sens").value);
+  var diffThresh=150-sens*1.1;                 /* frame-difference sum */
+  var bgThresh=36-sens*0.18;                   /* background-difference lum */
+  var searchX0=Math.max(0,roi.x-0.30);
+  var searchX1=b.locked?Math.min(1,b.x+0.07):Math.min(1,roi.x+roi.w+0.05);
+  var searchY0=Math.max(0,roi.y-0.18),searchY1=Math.min(1,roi.y+roi.h+0.06);
+  var ballPx=b.x*SW,ballPy=b.y*SH;
+  var mask=new Uint8Array(GW*GH);
+  for(var gy=0;gy<GH;gy++)for(var gx=0;gx<GW;gx++){
+    var nx=(gx*2+1)/SW,ny=(gy*2+1)/SH;
+    if(nx<searchX0||nx>searchX1||ny<searchY0||ny>searchY1)continue;
+    var g=gy*GW+gx;
+    if(diffGrid[g]<diffThresh&&Math.abs(lumGrid[g]-bgGrid[g])<bgThresh)continue;
+    if(b.locked){
+      var dx=gx*2+1-ballPx,dy=gy*2+1-ballPy,excl=b.r*2.3;
+      if(dx*dx+dy*dy<excl*excl)continue;       /* never call the ball a club */
+    }
+    mask[g]=1;
+  }
+  var track=state.clubTrack;
+  var predX=track.x,predY=track.y,hasPred=track.visible&&now-track.lastSeen<220;
+  if(hasPred){predX+=track.vx/SW*dt;predY+=track.vy/SH*dt;}
+  var best=null,bestScore=0.34;
+  components(mask).forEach(function(c){
+    if(c.area<6||c.area>900)return;
+    /* If shaft+head merged into one elongated component, keep only the
+       part at ball height: that is the head, the shaft exits the band. */
+    var stats=null,usedSubset=false;
+    if(b.locked){
+      var band=Math.max(38,b.r*3.4),area=0,sumX=0,sumY=0,sumLum=0;
+      var minX=1e9,maxX=-1,minY=1e9,maxY=-1;
+      c.cells.forEach(function(g){
+        var gx=g%GW,gy=(g-gx)/GW,px=gx*2+1,py=gy*2+1;
+        if(Math.abs(py-ballPy)>band||px>ballPx+16)return;
+        area++;sumX+=px;sumY+=py;sumLum+=lumGrid[g];
+        if(px<minX)minX=px;if(px>maxX)maxX=px;
+        if(py<minY)minY=py;if(py>maxY)maxY=py;
+      });
+      if(area>=6&&area>=c.area*0.15){
+        stats={area:area,cx:sumX/area/SW,cy:sumY/area/SH,
+          wPx:maxX-minX+2,hPx:maxY-minY+2,meanLum:sumLum/area,
+          fill:area/(((maxX-minX)/2+1)*((maxY-minY)/2+1))};
+        usedSubset=area<c.area;
       }
     }
-    if(impactPending){
-      if(n>6){
-        var pt={x:sumX/n/320,y:sumY/n/180,t:now};
-        impactPending.points.push(pt);
-        state.trail.push(pt);
-      }
-      if(now-impactPending.t>420){
-        var pts=impactPending.points.slice();
-        var clubPts=state.preClub.slice();
-        impactPending=null;
-        finishImpact(pts,clubPts,"即時追蹤");
-      }
+    if(!stats){
+      var wPx=(c.maxGx-c.minGx+1)*2,hPx=(c.maxGy-c.minGy+1)*2;
+      stats={area:c.area,cx:c.cx,cy:c.cy,wPx:wPx,hPx:hPx,meanLum:c.meanLum,
+        fill:c.area/((c.maxGx-c.minGx+1)*(c.maxGy-c.minGy+1))};
+    }
+    var w=stats.wPx,h=stats.hPx;
+    if(w<8||h<6||w>118||h>96)return;
+    var cyPx=stats.cy*SH;
+    if(b.locked&&cyPx>ballPy+52)return;                    /* below ball: shoe/shadow */
+    if(cyPx+h/2>SH-3&&w>52&&(!b.locked||cyPx>ballPy+18))return; /* shoe on ground */
+    var elong=Math.max(w,h)/Math.max(1,Math.min(w,h));
+    var sizeS=(w>=14&&w<=(putt?84:68)&&h>=9&&h<=52)?1:
+      clamp(1-Math.max(0,w-(putt?84:68))/60-Math.max(0,14-w)/20,0,1);
+    var compact=clamp(1-Math.abs(stats.fill-0.5)/0.55,0,1);
+    var elongS=elong<=(putt?4.6:3.2)?1:clamp(1-(elong-(putt?4.6:3.2))/3,0,1);
+    var score=0.34*sizeS+0.26*compact+0.24*elongS+0.16;
+    if(usedSubset)score-=0.04;
+    if(b.locked){
+      var dBall=distPx(stats.cx,stats.cy,b.x,b.y);
+      if(dBall>230)score-=0.22;else if(dBall>150)score-=0.10;
+      if(cyPx>ballPy+16)score-=0.16;                       /* shadow tends to sit low */
+      if(stats.meanLum<roiMean-28&&cyPx>ballPy+12)score-=0.20; /* dark shadow */
+      if(stats.cx>b.x+0.02)score-=0.25;                    /* head approaches from left */
+    }
+    if(hasPred){
+      var dPred=distPx(stats.cx,stats.cy,predX,predY);
+      score-=clamp(dPred/260,0,0.34);
+      if(track.vx>40&&(stats.cx-track.x)*SW/Math.max(dt,0.008)>0)score+=0.06;
+    }
+    if(score>bestScore){
+      bestScore=score;
+      best={x:stats.cx,y:stats.cy,w:w/SW,h:h/SH,conf:clamp(score,0.05,0.97)};
+    }
+  });
+  if(best){
+    var instVx=0,instVy=0;
+    if(track.lastSeen&&now-track.lastSeen<240&&dt>0.004){
+      instVx=(best.x-track.x)*SW/dt;instVy=(best.y-track.y)*SH/dt;
+      instVx=clamp(instVx,-2600,2600);instVy=clamp(instVy,-2600,2600);
+    }
+    var a=track.visible?0.55:1;
+    track.vx=track.vx*(1-a)+instVx*a;
+    track.vy=track.vy*(1-a)+instVy*a;
+    track.x=best.x;track.y=best.y;track.w=best.w;track.h=best.h;
+    track.conf=track.visible?track.conf*0.55+best.conf*0.45:best.conf;
+    track.visible=true;track.missed=0;track.lastSeen=now;
+    state.club={x:best.x,y:best.y};
+    if(track.conf>0.35){
+      state.clubTrail.push({x:best.x,y:best.y,t:now,conf:track.conf});
+      state.clubTrail=state.clubTrail.filter(function(q){return now-q.t<1200;});
+      state.preClub=state.clubTrail;
+    }
+    return best;
+  }
+  track.missed++;
+  if(now-track.lastSeen>160){track.visible=false;track.conf*=0.85;}
+  return null;
+}
+function startImpact(now,origin,reason){
+  if(impactPending||!state.armed||now<state.cooldownUntil)return;
+  impactPending={t:now,reason:reason,
+    origin:{x:origin.x,y:origin.y,r:state.ballLock.r},
+    points:[{x:origin.x,y:origin.y,t:now}],
+    clubPts:state.clubTrail.slice(),
+    ballConf:state.ballLock.conf,clubConf:state.clubTrack.conf};
+  state.trail=impactPending.points;
+  state.ballLock.locked=false;state.ballLock.manual=false;state.ballLock.stable=0;
+  $("hudState").textContent="已擊球 — 追蹤球體中";
+}
+function trackPostBall(now){
+  var ip=impactPending,putt=state.mode==="putt";
+  var last=ip.points[ip.points.length-1];
+  var region=putt
+    ?{x:Math.max(0,ip.origin.x-0.02),y:Math.max(0,ip.origin.y-0.10),w:1,h:0.20}
+    :{x:Math.max(0,ip.origin.x-0.03),y:0,w:1,h:Math.min(1,ip.origin.y+0.14)};
+  var velX=0.9,velY=putt?0:-0.35;
+  if(ip.points.length>1){
+    var p0=ip.points[ip.points.length-2],dtp=Math.max(0.008,(last.t-p0.t)/1000);
+    velX=(last.x-p0.x)/dtp;velY=(last.y-p0.y)/dtp;
+  }
+  var dtF=Math.max(0.008,(now-last.t)/1000);
+  var predX=last.x+velX*dtF,predY=last.y+velY*dtF;
+  var club=state.clubTrack,best=null,bestScore=-1;
+  ballCandidates(region).forEach(function(c){
+    if(c.x<last.x-0.012)return;                          /* ball travels right */
+    if(now-ip.t>70&&distPx(c.x,c.y,ip.origin.x,ip.origin.y)<ip.origin.r*0.8)return;
+    if(club.visible&&Math.abs(c.x-club.x)<club.w*0.75&&Math.abs(c.y-club.y)<club.h*0.9)return;
+    var score=c.conf-distPx(c.x,c.y,predX,predY)/170;
+    if(score>bestScore){bestScore=score;best=c;}
+  });
+  if(best&&distPx(best.x,best.y,last.x,last.y)>1.5){
+    ip.points.push({x:best.x,y:best.y,t:now});
+  }
+  var dur=putt?1150:500;
+  var lastPt=ip.points[ip.points.length-1];
+  if(now-ip.t>dur||lastPt.x>0.985){
+    impactPending=null;
+    finishImpact(ip.points,ip.clubPts,"自動偵測",ip);
+  }
+}
+function analyzeFrame(v,now){
+  var dt=lastAnalyzeT?clamp((now-lastAnalyzeT)/1000,0.004,0.1):0.016;
+  lastAnalyzeT=now;
+  var data=grabFrame(v);
+  if(!data)return;
+  buildGrids(data);
+  var ballRes=updateBallLock(ballCandidates(state.roi),now);
+  detectClub(now,dt);
+  /* impact triggers (armed only) */
+  if(state.armed&&!impactPending&&now>state.cooldownUntil){
+    var b=state.ballLock,club=state.clubTrack,putt=state.mode==="putt";
+    if(ballRes.jumped&&ballRes.prev.locked){
+      startImpact(now,ballRes.prev,"球體瞬間位移");
+    }else if(b.locked&&club.visible){
+      var d=distPx(club.x,club.y,b.x,b.y);
+      var reach=b.r+club.w*SW*0.55+6;
+      if(d<reach&&club.vx>(putt?26:130))startImpact(now,b,"桿頭接觸球");
+    }else if(ballRes.prev.locked&&b.missed>=2&&club.lastSeen&&now-club.lastSeen<260){
+      if(distPx(club.x,club.y,ballRes.prev.x,ballRes.prev.y)<105)
+        startImpact(now,ballRes.prev,"球消失且桿頭在旁");
+    }
+  }
+  if(impactPending)trackPostBall(now);
+  /* slow background adaptation, frozen on the locked ball and at impact */
+  if(!impactPending&&bgGrid){
+    var b2=state.ballLock;
+    for(var gy=0;gy<GH;gy++)for(var gx=0;gx<GW;gx++){
+      var g=gy*GW+gx;
+      if(diffGrid[g]>30)continue;
+      if(b2.locked&&distPx((gx*2+1)/SW,(gy*2+1)/SH,b2.x,b2.y)<b2.r*2.2)continue;
+      bgGrid[g]+=(lumGrid[g]-bgGrid[g])*0.025;
     }
   }
   prevData=new Uint8ClampedArray(data);
+  updateDetUI(now);
 }
-function velocityFromPoints(pts){
+/* ---------- detection status / quality UI ---------- */
+function chip(id,label,level){
+  var el=$(id);el.textContent=label;el.className="qchip"+(level?" "+level:"");
+}
+function updateDetUI(now){
+  if(now-lastHudT<280)return;
+  lastHudT=now;
+  var b=state.ballLock,club=state.clubTrack,roi=state.roi;
+  /* quality assessment */
+  var light=roiMean<68?["光線 太暗","bad"]:roiMean<105?["光線 普通","mid"]:
+    roiMean>218?["光線 過曝","mid"]:["光線 良好","good"];
+  var bg=motionFrac>0.07?["背景 太雜","bad"]:motionFrac>0.025?["背景 普通","mid"]:["背景 單純","good"];
+  var roiArea=roi.w*roi.h;
+  var roiQ=roiArea<0.07?["擊球區 太小","bad"]:roiArea>0.55?["擊球區 太大","mid"]:["擊球區 合適","good"];
+  var distQ=!b.locked?["距離 —",null]:b.r<5?["距離 太遠","bad"]:
+    b.r>15?["距離 太近","mid"]:["距離 合適","good"];
+  state.quality={light:light,bg:bg,roi:roiQ,dist:distQ};
+  chip("qLight",light[0],light[1]);chip("qBg",bg[0],bg[1]);
+  chip("qRoi",roiQ[0],roiQ[1]);chip("qDist",distQ[0],distQ[1]);
+  var roiInfo=$("roiInfo");
+  if(roiInfo)roiInfo.textContent=" 目前 ROI 寬約 "+
+    (parseFloat($("frameWidth").value)*roi.w).toFixed(2)+" m。";
+  /* state + failure reason */
+  var st,msg;
+  if(impactPending){
+    st=state.mode==="putt"?"已擊球 · 追蹤滾動中":"已擊球 · 追蹤飛出球體";
+    msg="正在逐格記錄球心與桿頭軌跡，稍後自動換算球速與角度。";
+  }else if(!b.locked){
+    st="搜尋球中"+(b.cand?"（候選穩定 "+Math.min(b.stable,6)+"/6）":"");
+    if(light[1]==="bad")msg="失敗原因：光線太暗，白球不夠亮。增加照明或靠近一點。";
+    else if(roiQ[1]==="bad")msg="失敗原因：擊球區太小。拖曳框選把球與桿頭通過範圍都包進去。";
+    else if(bg[1]==="bad")msg="失敗原因：背景移動太多。固定手機、讓背景單純一點。";
+    else msg="把白色球放進擊球區內靜止，系統會自動鎖定球心與半徑。找不到時可手動修正球位。";
+  }else if(club.visible&&club.vx>130&&distPx(club.x,club.y,b.x,b.y)<150){
+    st="桿頭接近中";msg="已鎖定球，桿頭正接近擊球點。";
+  }else if(club.visible){
+    st="已鎖定球 · 追蹤桿頭中";
+    msg=state.armed?"待命中，打吧。擊球後會自動追蹤飛出球體。":"球與桿頭都已偵測到。確認距離校正後按「開始待命」。";
+  }else{
+    st="已鎖定球 · 等待揮桿";
+    msg=state.armed?"尚未偵測到桿頭：讓桿頭從擊球區左側揮過，並與背景保持顏色對比。":
+      "球已鎖定。確認畫面寬度校正後按「開始待命」，再揮桿。";
+  }
+  if(now<state.shotMsgUntil&&!impactPending){st="已擊球 · 數據完成";msg=state.detMsg;}
+  state.detState=st;
+  $("detState").textContent=st;
+  $("detMsg").textContent=msg;
+  var bc=b.locked||b.cand?Math.round(b.conf*100):0;
+  var cc=club.visible?Math.round(club.conf*100):0;
+  $("ballConfBar").style.width=bc+"%";$("ballConfVal").textContent=bc?bc+"%":"—";
+  $("clubConfBar").style.width=cc+"%";$("clubConfVal").textContent=cc?cc+"%":"—";
+  $("hudBall").textContent=b.locked?("球：已鎖定 "+bc+"%"+(b.manual?"（手動）":"")):"球：搜尋中";
+  $("hudClub").textContent=club.visible?("桿頭：追蹤中 "+cc+"%"):"桿頭：未偵測";
+  if(state.armed&&!impactPending)$("hudState").textContent=st;
+}
+/* ---------- velocity fitting + shot computation ---------- */
+function fitVelocity(pts){
   if(!pts||pts.length<2)return null;
-  var a=pts[0],b=pts[pts.length-1],dt=(b.t-a.t)/1000;
-  if(dt<0.02)return null;
-  return {vx:(b.x-a.x)/dt,vy:(b.y-a.y)/dt,dt:dt};
+  var n=pts.length,mt=0,mx=0,my=0;
+  pts.forEach(function(p){mt+=p.t/1000;mx+=p.x;my+=p.y;});
+  mt/=n;mx/=n;my/=n;
+  var sxx=0,sxy=0,syy=0;
+  pts.forEach(function(p){
+    var dt=p.t/1000-mt;sxx+=dt*dt;sxy+=dt*(p.x-mx);syy+=dt*(p.y-my);
+  });
+  if(sxx<1e-6)return null;
+  return {vx:sxy/sxx,vy:syy/sxx,n:n,span:(pts[n-1].t-pts[0].t)/1000};
 }
-function finishImpact(pts,clubPts,source){
+function finishImpact(pts,clubPts,source,meta){
   state.cooldownUntil=performance.now()+2500;
   state.impactAt=performance.now();
+  var putt=state.mode==="putt";
   var frameW=parseFloat($("frameWidth").value);
-  var aspect=16/9, frameH=frameW/aspect;
-  var vel=velocityFromPoints(pts);
-  var clubVel=velocityFromPoints(clubPts);
-  var ballSpeed,launch;
-  if(vel&&Math.abs(vel.vx)>0.05){
-    var vxms=vel.vx*frameW, vyms=-vel.vy*frameH;
-    ballSpeed=clamp(Math.sqrt(vxms*vxms+vyms*vyms)*MPH,state.mode==="putt"?0.5:25,state.mode==="putt"?14:195);
+  var pane=$("livePane").getBoundingClientRect();
+  var frameH=frameW*(pane.height/Math.max(1,pane.width));
+  var impactT=meta?meta.t:(pts&&pts.length?pts[0].t:performance.now());
+  var ballPts=(pts||[]).filter(function(p){return p.t<=impactT+(putt?380:300);});
+  var vel=fitVelocity(ballPts);
+  var ballSpeed,launch,ballOk=false;
+  if(vel&&vel.vx>0.03){
+    var vxms=vel.vx*frameW,vyms=-vel.vy*frameH;
+    ballSpeed=clamp(Math.sqrt(vxms*vxms+vyms*vyms)*MPH,putt?0.5:25,putt?14:195);
     launch=clamp(Math.atan2(vyms,Math.abs(vxms))*180/Math.PI,-2,45);
+    ballOk=ballPts.length>=3;
   }else{
-    ballSpeed=state.mode==="putt"?4.2:118; launch=state.mode==="putt"?0:16;
-    showMsg("已擷取擊球片段，但球的移動軌跡不夠清楚，球速先用預設值。請用右側「手動修正」調整，或把畫面寬度校正得更準、靠近一點再打。");
+    ballSpeed=putt?4.2:118;launch=putt?0:16;
+    showMsg("已擷取擊球，但飛出球體的逐格軌跡不夠清楚，球速先用預設值（低信心）。請改善光線、靠近擊球區，或用「手動修正」調整。");
   }
-  var clubSpeed=clubVel?clamp(Math.abs(clubVel.vx)*frameW*MPH*0.9,5,140):ballSpeed/1.38;
-  var attack=clubVel?clamp(Math.atan2(-clubVel.vy*frameH,Math.abs(clubVel.vx)*frameW)*180/Math.PI,-12,10):-3;
+  var preClub=(clubPts||[]).filter(function(p){
+    return p.t>=impactT-230&&p.t<=impactT+40;
+  });
+  if(preClub.length<2)preClub=clubPts||[];
+  var clubVel=fitVelocity(preClub);
+  var clubSpeed,attack,clubOk=false;
+  if(clubVel&&Math.abs(clubVel.vx)>0.03){
+    var cvx=clubVel.vx*frameW,cvy=-clubVel.vy*frameH;
+    clubSpeed=clamp(Math.sqrt(cvx*cvx+cvy*cvy)*MPH,putt?0.5:5,putt?10:140);
+    attack=clamp(Math.atan2(cvy,Math.abs(cvx))*180/Math.PI,-12,10);
+    clubOk=preClub.length>=3;
+  }else{
+    clubSpeed=putt?clamp(ballSpeed*0.85,0.5,10):ballSpeed/1.38;
+    attack=putt?0:-3;
+  }
+  var skidEst=null;
+  if(putt&&ballPts.length>1){
+    var early=ballPts.filter(function(p){return p.t<=impactT+95;});
+    if(early.length>1)skidEst=Math.abs(early[early.length-1].x-early[0].x)*frameW;
+  }
+  var ballConf=meta?meta.ballConf:(ballOk?0.6:0.25);
+  var clubConf=meta?meta.clubConf:(clubOk?0.6:0.25);
+  if(!ballOk)ballConf=Math.min(ballConf,0.35);
+  if(!clubOk)clubConf=Math.min(clubConf,0.35);
   var shot={
     id:Date.now(),time:Date.now(),mode:state.mode,club:$("clubSel").value,source:source,
-    ballSpeed:ballSpeed,launch:state.mode==="putt"?0:launch,
-    direction:0,clubSpeed:state.mode==="putt"?clamp(clubSpeed,0.5,10):clubSpeed,
-    attack:attack,path:0,face:0,dynLoft:clamp(launch+9,4,48),tempo:0
+    ballSpeed:ballSpeed,launch:putt?0:launch,
+    direction:0,clubSpeed:clubSpeed,attack:attack,
+    path:0,face:0,dynLoft:clamp(launch+9,4,48),tempo:0,
+    ballConf:ballConf,clubConf:clubConf,skidEst:skidEst
   };
   commitShot(shot);
   captureReplay();
-  setView(state.mode==="putt"?"green":"range");
+  setView(putt?"green":"range");
   animateSim();
-  $("hudState").textContent="已擷取，待命中";
-  state.trail=[];
-  setTimeout(function(){ if(state.armed&&state.view!=="live")return; },10);
+  $("hudState").textContent="已擊球，待命中";
+  state.detMsg="球速 "+fmt(ballSpeed,1)+" mph"+
+    (putt?"":" · 起飛角 "+fmt(launch,1)+"°")+
+    " · 桿速 "+fmt(clubSpeed,1)+" mph。球信心 "+Math.round(ballConf*100)+
+    "%、桿頭信心 "+Math.round(clubConf*100)+"%"+
+    ((ballConf<0.5||clubConf<0.5)?"（低信心，請對照重播或手動修正）":"")+
+    "。放好下一顆球，系統會自動重新鎖定。";
+  state.shotMsgUntil=performance.now()+7000;
+  resetBallSearch();resetClubTrack();
 }
 function captureReplay(){
   var now=performance.now();
@@ -1425,7 +1870,6 @@ function startRecorder(){
       if(state.armed)setTimeout(startRecorder,300);
     };
     rec.start(250);
-    /* bound memory: restart every 25s while merely waiting */
     setTimeout(function(){
       if(state.armed&&state.recorder===rec&&rec.state==="recording"&&performance.now()>state.cooldownUntil-2000){
         rec.onstop=function(){startRecorder();};
@@ -1434,39 +1878,105 @@ function startRecorder(){
     },25000);
   }catch(e){state.recorder=null;}
 }
+/* ---------- overlay: ROI, ball lock, club box, trails ---------- */
+function overlayLabel(ctx,x,y,text,color,H){
+  ctx.font="700 "+Math.max(12,H*0.032)+"px sans-serif";
+  var w=ctx.measureText(text).width+14,h=Math.max(20,H*0.052);
+  x=clamp(x,4,ctx.canvas.width-w-4);y=clamp(y,4,ctx.canvas.height-h-4);
+  ctx.fillStyle="rgba(6,12,16,.78)";
+  ctx.beginPath();ctx.rect(x,y,w,h);ctx.fill();
+  ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle="#f2f7f5";ctx.textBaseline="middle";
+  ctx.fillText(text,x+7,y+h/2+1);
+  ctx.textBaseline="alphabetic";
+}
 function drawOverlay(){
   var c=$("overlay"),pane=$("livePane");
   var r=pane.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+  if(r.width<10)return;
   if(c.width!==Math.round(r.width*dpr)){c.width=r.width*dpr;c.height=r.height*dpr;}
   var ctx=c.getContext("2d"),W=c.width,H=c.height;
   ctx.clearRect(0,0,W,H);
   if(!state.stream)return;
-  var bx=state.ball.x*W,by=state.ball.y*H;
-  /* target direction line */
-  ctx.strokeStyle="rgba(56,200,232,.75)";ctx.lineWidth=2;ctx.setLineDash([8,7]);
-  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(W*0.97,by);ctx.stroke();ctx.setLineDash([]);
-  ctx.fillStyle="#38c8e8";ctx.font="700 "+Math.max(12,H*0.03)+"px sans-serif";
-  ctx.fillText("目標方向 →",W*0.8,by-10);
-  /* impact zone */
-  ctx.strokeStyle="rgba(255,210,62,.55)";ctx.lineWidth=1.5;
-  ctx.strokeRect(bx-W*0.09,by-H*0.16,W*0.18,H*0.32);
-  /* ball marker */
-  ctx.strokeStyle="#35e0a1";ctx.lineWidth=2.5;
-  ctx.beginPath();ctx.arc(bx,by,Math.max(13,H*0.035),0,7);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(bx-20,by);ctx.lineTo(bx+20,by);
-  ctx.moveTo(bx,by-20);ctx.lineTo(bx,by+20);ctx.stroke();
-  ctx.fillStyle="#35e0a1";ctx.fillText("球",bx+18,by-14);
-  /* club marker */
-  var cx2=state.club.x*W,cy2=state.club.y*H;
-  ctx.strokeStyle="#ffb648";ctx.beginPath();
-  ctx.arc(cx2,cy2,Math.max(11,H*0.03),0,7);ctx.stroke();
-  ctx.fillStyle="#ffb648";ctx.fillText("桿頭",cx2+14,cy2-12);
-  /* trail */
+  var roi=state.roiDraft||state.roi;
+  /* ROI */
+  ctx.strokeStyle="rgba(95,198,221,.9)";ctx.lineWidth=2;ctx.setLineDash([9,6]);
+  ctx.strokeRect(roi.x*W,roi.y*H,roi.w*W,roi.h*H);ctx.setLineDash([]);
+  ctx.fillStyle="#5fc6dd";
+  [[roi.x,roi.y],[roi.x+roi.w,roi.y],[roi.x,roi.y+roi.h],[roi.x+roi.w,roi.y+roi.h]]
+  .forEach(function(p){ctx.fillRect(p[0]*W-5,p[1]*H-5,10,10);});
+  overlayLabel(ctx,roi.x*W+6,roi.y*H+6,"擊球區 ROI","rgba(95,198,221,.7)",H);
+  var b=state.ballLock,club=state.clubTrack;
+  /* scanning line while searching */
+  if(!b.locked&&!impactPending){
+    var sx=(roi.x+roi.w*((performance.now()/1500)%1))*W;
+    ctx.strokeStyle="rgba(67,217,163,.55)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(sx,roi.y*H);ctx.lineTo(sx,(roi.y+roi.h)*H);ctx.stroke();
+    if(b.cand){
+      ctx.strokeStyle="rgba(67,217,163,.8)";ctx.setLineDash([5,5]);ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.ellipse(b.cand.x*W,b.cand.y*H,b.cand.r/320*W,b.cand.r/SH*H,0,0,7);
+      ctx.stroke();ctx.setLineDash([]);
+      overlayLabel(ctx,b.cand.x*W+12,b.cand.y*H-30,
+        "候選球 "+Math.round(b.conf*100)+"%","rgba(67,217,163,.7)",H);
+    }
+  }
+  /* club trail */
+  if(state.clubTrail.length>1){
+    ctx.strokeStyle="rgba(242,185,92,.75)";ctx.lineWidth=2.5;ctx.beginPath();
+    state.clubTrail.forEach(function(q,i){
+      if(i===0)ctx.moveTo(q.x*W,q.y*H);else ctx.lineTo(q.x*W,q.y*H);
+    });ctx.stroke();
+  }
+  /* locked ball + target line */
+  if(b.locked){
+    var bx=b.x*W,by=b.y*H,brx=b.r/320*W,bry=b.r/SH*H;
+    ctx.strokeStyle="rgba(95,198,221,.65)";ctx.lineWidth=2;ctx.setLineDash([8,7]);
+    ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(W*0.97,by);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#5fc6dd";ctx.font="700 "+Math.max(12,H*0.03)+"px sans-serif";
+    ctx.fillText("目標方向 →",W*0.8,by-10);
+    ctx.strokeStyle="#43d9a3";ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.ellipse(bx,by,Math.max(10,brx),Math.max(10,bry),0,0,7);ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bx-Math.max(16,brx+7),by);ctx.lineTo(bx+Math.max(16,brx+7),by);
+    ctx.moveTo(bx,by-Math.max(16,bry+7));ctx.lineTo(bx,by+Math.max(16,bry+7));
+    ctx.stroke();
+    overlayLabel(ctx,bx+14,by-36,
+      "球 "+Math.round(b.conf*100)+"%"+(b.manual?"（手動）":""),
+      "rgba(67,217,163,.8)",H);
+  }
+  /* club head box, centre, velocity arrow */
+  if(club.visible){
+    var cx2=club.x*W,cy2=club.y*H,cw=club.w*W,ch=club.h*H;
+    ctx.strokeStyle="#f2b95c";ctx.lineWidth=2.5;
+    ctx.strokeRect(cx2-cw/2,cy2-ch/2,cw,ch);
+    ctx.fillStyle="#f2b95c";
+    ctx.beginPath();ctx.arc(cx2,cy2,4,0,7);ctx.fill();
+    var sp=Math.sqrt(club.vx*club.vx+club.vy*club.vy);
+    if(sp>60){
+      var ax=cx2+clamp(club.vx/SW*W*0.14,-W*0.22,W*0.22);
+      var ay=cy2+clamp(club.vy/SH*H*0.14,-H*0.22,H*0.22);
+      ctx.strokeStyle="#f2b95c";ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(cx2,cy2);ctx.lineTo(ax,ay);ctx.stroke();
+      var ang=Math.atan2(ay-cy2,ax-cx2);
+      ctx.beginPath();
+      ctx.moveTo(ax,ay);
+      ctx.lineTo(ax-11*Math.cos(ang-0.45),ay-11*Math.sin(ang-0.45));
+      ctx.lineTo(ax-11*Math.cos(ang+0.45),ay-11*Math.sin(ang+0.45));
+      ctx.closePath();ctx.fill();
+    }
+    overlayLabel(ctx,cx2-cw/2,cy2-ch/2-34,
+      "桿頭 "+Math.round(club.conf*100)+"%","rgba(242,185,92,.85)",H);
+  }
+  /* flying / rolling ball trail */
   if(state.trail.length>1){
     ctx.strokeStyle="#ffd23e";ctx.lineWidth=3;ctx.beginPath();
     state.trail.forEach(function(q,i){
       if(i===0)ctx.moveTo(q.x*W,q.y*H);else ctx.lineTo(q.x*W,q.y*H);
     });ctx.stroke();
+    var lp=state.trail[state.trail.length-1];
+    ctx.fillStyle="#fff";ctx.strokeStyle="#f2b95c";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(lp.x*W,lp.y*H,6,0,7);ctx.fill();ctx.stroke();
   }
 }
 
@@ -1495,6 +2005,7 @@ $("viewTabs").addEventListener("click",function(e){
 });
 function setMode(mode){
   state.mode=mode;
+  if(typeof resetClubTrack==="function")resetClubTrack();
   $("modeFull").classList.toggle("on",mode==="full");
   $("modePutt").classList.toggle("on",mode==="putt");
   $("puttFields").style.display=mode==="putt"?"block":"none";
@@ -1515,7 +2026,7 @@ $("armBtn").addEventListener("click",function(){
     $("camDot").className="dot armed";$("camState").textContent="持續待命，偵測擊球中";
     $("hudState").textContent="待命中 — 打吧";
     startRecorder();
-    showMsg("");
+    showMsg(state.ballLock.locked?"":"球尚未鎖定，系統仍在自動搜尋；鎖定（綠圈）後再擊球，數據才可信。");
   }else{
     b.textContent="開始待命";b.classList.remove("warn");
     $("camDot").className="dot live";$("camState").textContent="即時影像中";
@@ -1545,20 +2056,70 @@ $("demoBtn").addEventListener("click",function(){
   showMsg("這是示範數據，用來確認畫面與視窗切換；真實擊球請開啟攝影機待命。");
   setView(putt?"green":"range");animateSim();
 });
-$("livePane").addEventListener("click",function(e){
-  if(!state.stream)return;
+function setInteract(mode){
+  state.interact=mode;
+  $("roiBtn").classList.toggle("mode-on",mode==="roi");
+  $("manualBallBtn").classList.toggle("mode-on",mode==="manual");
+}
+$("roiBtn").addEventListener("click",function(){
+  setView("live");setInteract("roi");
+  showMsg(state.stream?"在即時畫面上拖曳，框選包住球與桿頭通過範圍的擊球區。":"先開啟攝影機，再拖曳框選擊球區。");
+});
+$("manualBallBtn").addEventListener("click",function(){
+  setView("live");setInteract("manual");
+  showMsg("手動修正：點一下畫面中球的位置。自動偵測正常時不需要這一步。");
+});
+$("autoBtn").addEventListener("click",function(){
+  setView("live");setInteract("roi");resetBallSearch();resetClubTrack();
+  showMsg(state.stream?"重新自動搜尋白球中。把球靜止放在擊球區內。":"先開啟攝影機，系統會自動搜尋白球。");
+});
+var dragStart=null;
+function panePos(e){
   var r=$("livePane").getBoundingClientRect();
-  state.ball.x=clamp((e.clientX-r.left)/r.width,0.02,0.98);
-  state.ball.y=clamp((e.clientY-r.top)/r.height,0.02,0.98);
-  $("hudBall").textContent="球位已設定";
+  return {x:clamp((e.clientX-r.left)/r.width,0,1),
+          y:clamp((e.clientY-r.top)/r.height,0,1)};
+}
+$("livePane").addEventListener("pointerdown",function(e){
+  if(!state.stream)return;
+  var pos=panePos(e);
+  if(state.interact==="manual"){
+    var b=state.ballLock;
+    b.locked=true;b.manual=true;b.x=pos.x;b.y=pos.y;b.conf=0.5;b.missed=0;
+    state.ball={x:pos.x,y:pos.y};
+    $("hudBall").textContent="球：手動修正";
+    showMsg("球位已手動修正。桿頭仍由系統自動追蹤；按「自動偵測球」可回到自動鎖定。");
+    drawOverlay();return;
+  }
+  dragStart=pos;
+  state.roiDraft={x:pos.x,y:pos.y,w:0,h:0};
+  try{$("livePane").setPointerCapture(e.pointerId);}catch(err){}
+});
+$("livePane").addEventListener("pointermove",function(e){
+  if(!dragStart)return;
+  var pos=panePos(e);
+  state.roiDraft={x:Math.min(dragStart.x,pos.x),y:Math.min(dragStart.y,pos.y),
+    w:Math.abs(pos.x-dragStart.x),h:Math.abs(pos.y-dragStart.y)};
+  drawOverlay();
+});
+$("livePane").addEventListener("pointerup",function(e){
+  if(!dragStart)return;
+  var d=state.roiDraft;
+  dragStart=null;state.roiDraft=null;
+  if(d&&d.w>0.10&&d.h>0.10){
+    state.roi=d;resetBallSearch();resetClubTrack();prevData=null;bgGrid=null;
+    showMsg("擊球區已設定，自動搜尋白球中。確認下方畫面寬度校正後，鎖定球即可待命。");
+  }else{
+    showMsg("拖曳框選擊球區（包住球與桿頭通過範圍）；自動偵測失敗時才用「手動修正球位」。");
+  }
   drawOverlay();
 });
 $("setBallBtn").addEventListener("click",function(){
-  setView("live");
-  showMsg(state.stream?"點一下即時畫面中球的位置即可設定球位。":"先開啟攝影機，再點畫面設定球位。");
+  setView("live");setInteract("manual");
+  showMsg(state.stream?"點一下即時畫面中球的位置即可手動修正。":"先開啟攝影機；自動偵測失敗時再手動修正球位。");
 });
 $("resetBallBtn").addEventListener("click",function(){
-  state.ball={x:0.42,y:0.72};$("hudBall").textContent="球位已重置";drawOverlay();
+  setView("live");setInteract("roi");resetBallSearch();resetClubTrack();
+  showMsg("重新自動搜尋白球中。");
 });
 [["frameWidth","frameWidthVal",1],["sens","sensVal",0],["holeDist","holeDistVal",1],["stimp","stimpVal",1]]
 .forEach(function(cfg){
