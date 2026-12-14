@@ -1,0 +1,1636 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>球體起飛追蹤</title>
+<style>
+:root{
+  --bg:#06090c; --panel:rgba(13,20,26,.78); --panel2:rgba(255,255,255,.045);
+  --line:rgba(190,220,230,.14);
+  --ink:#f2f7f5; --muted:#93a8b2; --accent:#43d9a3; --cyan:#5fc6dd;
+  --amber:#f2b95c; --red:#ff7a72; --radius:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--ink);
+  background:
+    radial-gradient(1100px 520px at 85% -10%,rgba(64,120,110,.28),transparent 60%),
+    radial-gradient(900px 600px at -10% 0%,rgba(38,78,104,.30),transparent 55%),
+    linear-gradient(180deg,#0a1116 0%,var(--bg) 340px);
+  background-attachment:fixed;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;}
+body{padding:0 14px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button,select,input{font:inherit;color:var(--ink)}
+button{min-height:42px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel2);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#04241a;border-color:var(--accent)}
+button.warn{border-color:var(--amber);color:var(--amber)}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=number]{min-height:42px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:10px;padding:6px 10px}
+input[type=range]{accent-color:var(--accent);min-height:36px;width:100%}
+.wrap{max-width:1280px;margin:0 auto;padding:14px 0 40px}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.seg{display:flex;background:rgba(13,20,26,.7);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;backdrop-filter:blur(12px)}
+.seg button{border:0;background:transparent;min-height:38px;padding:6px 18px;border-radius:9px;color:var(--muted)}
+.seg button.on{background:rgba(67,217,163,.88);color:#04241a}
+.status{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);
+  border-radius:999px;background:var(--panel);font-size:13px;color:var(--muted);min-height:34px}
+.dot{width:9px;height:9px;border-radius:50%;background:#5a6d78}
+.dot.live{background:var(--red);box-shadow:0 0 0 4px rgba(255,107,107,.18)}
+.dot.armed{background:var(--accent);box-shadow:0 0 0 4px rgba(53,224,161,.18)}
+.pill b{color:var(--ink);font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.layout>*{min-width:0}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.stage-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+  box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+.viewtabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0))}
+.viewtabs button{min-height:38px;padding:6px 13px;font-size:14px;color:var(--muted);background:transparent;border-color:transparent}
+.viewtabs button.on{background:rgba(95,198,221,.16);border-color:rgba(95,198,221,.45);color:#dff4fa}
+.stage{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden}
+.stage.split{display:grid;grid-template-columns:1fr 1fr}
+.stage.split .pane{position:relative;overflow:hidden}
+.pane{position:absolute;inset:0}
+.stage.split .pane{position:relative;inset:auto}
+.pane.hidden{display:none}
+video.fill,img.fill,canvas.fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+canvas.fill{object-fit:fill}
+#overlay{pointer-events:none}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;
+  text-align:center;padding:24px;color:var(--muted);background:radial-gradient(ellipse at 50% 120%,#123528 0,#0a141b 55%,#060a0d 100%)}
+.empty .big{font-size:22px;font-weight:700;color:var(--ink)}
+.empty p{margin:0;max-width:520px;line-height:1.6;font-size:14px}
+.hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:5}
+.hud .pill{background:rgba(6,12,16,.72);backdrop-filter:blur(4px)}
+.replaybar{display:none;gap:8px;align-items:center;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.replaybar.show{display:flex}
+.replaybar input[type=range]{flex:1;min-width:120px;width:auto}
+.controls{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.controls .spacer{flex:1}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;
+  box-shadow:0 18px 44px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(14px)}
+.panel h2{font-size:15px;margin:0 0 12px;letter-spacing:.02em}
+.panel h2 .sub{color:var(--muted);font-weight:400;font-size:12px;margin-left:6px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tile{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+  border:1px solid rgba(190,220,230,.13);border-radius:13px;padding:12px 14px;min-height:86px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(10px)}
+.tile.hero{grid-column:span 2;padding:16px 18px;
+  background:linear-gradient(135deg,rgba(67,217,163,.16),rgba(95,198,221,.07) 55%,rgba(255,255,255,.03));
+  border-color:rgba(67,217,163,.28)}
+.tile .label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:6px;align-items:center;letter-spacing:.04em}
+.tile .value{font-size:30px;font-weight:750;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.tile.hero .value{font-size:46px;font-weight:800}
+.tile .unit{font-size:13px;color:var(--muted);font-weight:600;margin-left:3px}
+.badge{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.badge.track{color:var(--accent);border-color:rgba(53,224,161,.5)}
+.badge.sim{color:var(--cyan);border-color:rgba(56,200,232,.5)}
+.badge.low{color:var(--amber);border-color:rgba(255,182,72,.5)}
+.field{margin-bottom:12px}
+.field label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:2px}
+.field label b{color:var(--ink);font-variant-numeric:tabular-nums}
+.field .hint{font-size:12px;color:var(--muted);line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+.note{font-size:12.5px;color:var(--muted);line-height:1.65}
+.note b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+.hist-wrap{overflow-x:auto;max-width:100%}
+.hist-empty{color:var(--muted);font-size:14px;padding:8px 0}
+.del{min-height:36px;padding:4px 10px;font-size:12px}
+.msg{display:none;margin:0 12px 12px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.55;
+  background:rgba(255,182,72,.12);border:1px solid rgba(255,182,72,.45);color:#ffd9a0}
+.msg.show{display:block}
+.data-view{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--panel)}
+.data-view .tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+@media(max-width:560px){
+  .stage{aspect-ratio:4/3}
+  .stage.split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .tile .value{font-size:25px}.tile.hero .value{font-size:36px}
+  .controls button{flex:1 1 42%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="seg" role="tablist" aria-label="模式">
+      <button id="modeFull" class="on">全揮桿</button>
+      <button id="modePutt">推桿</button>
+    </div>
+    <div class="status">
+      <span class="pill"><span class="dot" id="camDot"></span><span id="camState">攝影機未開啟</span></span>
+      <span class="pill">實際幀率 <b id="fpsVal">—</b></span>
+      <span class="pill">緩衝 <b id="bufVal">0.0 秒</b></span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="stage-card">
+        <div class="viewtabs" id="viewTabs">
+          <button data-view="live" class="on">即時影像</button>
+          <button data-view="range">3D 練習場</button>
+          <button data-view="side">側面軌跡</button>
+          <button data-view="top">俯視落點／散布</button>
+          <button data-view="split">分割畫面</button>
+          <button data-view="data">數據面板</button>
+          <button data-view="green">推桿果嶺</button>
+        </div>
+        <div class="stage" id="stage">
+          <div class="pane" id="livePane">
+            <video id="cam" class="fill" playsinline muted autoplay></video>
+            <canvas id="overlay" class="fill"></canvas>
+            <div class="hud">
+              <span class="pill" id="hudState">待機</span>
+              <span class="pill" id="hudBall">點畫面設定球位</span>
+            </div>
+            <div class="empty" id="camEmpty">
+              <div class="big">單機側面即時影像</div>
+              <p>把手機固定在球的側面、打者對側，近拍擊球區，讓球與桿頭都在畫面內，避開揮桿路徑。開啟攝影機後點一下畫面設定球位，再按「開始待命」。</p>
+              <button class="primary" id="startCamBtn2">開啟攝影機</button>
+            </div>
+          </div>
+          <div class="pane hidden" id="replayPane">
+            <video id="replayVideo" class="fill" playsinline muted loop></video>
+            <img id="replayImg" class="fill" alt="擊球重播影格" style="display:none">
+            <div class="hud"><span class="pill">影像重播</span><span class="pill" id="replayInfo">尚無片段</span></div>
+          </div>
+          <div class="pane hidden" id="simPane">
+            <canvas id="simCanvas" class="fill"></canvas>
+          </div>
+          <div class="pane hidden" id="dataPane">
+            <div class="data-view"><div class="tiles" id="dataTiles"></div></div>
+          </div>
+        </div>
+        <div class="replaybar" id="replayBar">
+          <button id="replayPlay">暫停</button>
+          <input type="range" id="replayScrub" min="0" max="1000" value="0" aria-label="重播進度">
+          <select id="replaySpeed" aria-label="重播速度">
+            <option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option>
+            <option value="0.5">0.5×</option><option value="1">1×</option>
+          </select>
+          <button id="backLive">回即時影像</button>
+        </div>
+        <div class="msg" id="msg"></div>
+        <div class="controls">
+          <button class="primary" id="startCamBtn">開啟攝影機</button>
+          <button id="armBtn" disabled>開始待命</button>
+          <button class="warn" id="manualBtn">手動觸發</button>
+          <button id="demoBtn">示範擊球</button>
+          <span class="spacer"></span>
+          <label style="display:inline-flex"><button id="uploadBtn" type="button">上傳影片</button>
+            <input type="file" id="uploadInput" accept="video/*" hidden></label>
+          <button id="exportBtn">匯出 HTML</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>歷史擊球 <span class="sub">存在這台裝置的瀏覽器</span></h2>
+        <div class="hist-wrap"><div id="histBox" class="hist-empty">尚無紀錄。打一球，或先按「示範擊球」看看畫面。</div></div>
+        <div class="row" style="margin-top:12px">
+          <button id="exportJsonBtn">匯出紀錄 JSON</button>
+          <button id="clearHistBtn">清除全部紀錄</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>本次擊球 <span class="sub" id="shotMeta">尚無數據</span></h2>
+        <div class="tiles" id="tiles"></div>
+        <p class="note" style="margin:12px 0 0">
+          <b>追蹤推估</b>＝由側面影像的球／桿頭移動換算；<b>模擬</b>＝球離開畫面後由飛行模型推算；
+          <b>低信心</b>＝單機側面難以還原的水平方向與桿面，只供參考。不量測 spin。
+        </p>
+      </div>
+
+      <div class="panel">
+        <h2>校正與設定</h2>
+        <div class="field">
+          <label>球桿</label>
+          <select id="clubSel" style="width:100%">
+            <option>Driver</option><option>3W</option><option>5W</option><option>Hybrid</option>
+            <option>4i</option><option>5i</option><option>6i</option><option selected>7i</option>
+            <option>8i</option><option>9i</option><option>PW</option><option>SW</option><option>Putter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>畫面寬度（球所在平面）<b><span id="frameWidthVal">2.4</span> m</b></label>
+          <input type="range" id="frameWidth" min="0.8" max="6" step="0.1" value="2.4">
+          <div class="hint">量一下畫面左右邊在擊球平面涵蓋的實際寬度，球速換算靠這個數字。近拍約 1.5–3 m。</div>
+        </div>
+        <div class="field">
+          <label>擊球觸發靈敏度<b><span id="sensVal">50</span></b></label>
+          <input type="range" id="sens" min="10" max="95" step="1" value="50">
+          <div class="hint">漏抓就調高，誤觸就調低。背景越單純、光線越亮越穩。</div>
+        </div>
+        <div class="field" id="puttFields" style="display:none">
+          <label>球洞距離<b><span id="holeDistVal">3.0</span> m</b></label>
+          <input type="range" id="holeDist" min="0.5" max="15" step="0.1" value="3">
+          <label style="margin-top:6px">果嶺速度 Stimp<b><span id="stimpVal">10</span></b></label>
+          <input type="range" id="stimp" min="6" max="14" step="0.5" value="10">
+        </div>
+        <div class="row">
+          <button id="setBallBtn">設定球位：點畫面</button>
+          <button id="resetBallBtn">球位重置中央</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>手動修正 <span class="sub">追蹤不準時拖動即時重算</span></h2>
+        <div id="sliders"></div>
+      </div>
+
+      <div class="panel">
+        <h2>拍攝要點</h2>
+        <p class="note" style="margin:0">
+          手機固定腳架、側面近拍擊球區，鎖定對焦與曝光，背景單純、光線充足。
+          即時影像的實際幀率會顯示在上方——幀率越低，球速與角度的可信度越低，畫面會據此標示。
+          推桿時把畫面涵蓋球到球洞方向的滾動範圍。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
+var MPH=2.23694, YD=1.09361;
+var state={
+  mode:"full", view:"live", stream:null, armed:false, impactAt:0,
+  ball:{x:0.42,y:0.72}, club:{x:0.30,y:0.78}, trail:[], clubTrail:[],
+  fps:0, frames:0, fpsT:performance.now(), bufStart:0,
+  shot:null, history:[], recorder:null, recChunks:[], recStart:0,
+  snapshots:[], snapT:0, replayFrames:[], replayIdx:0, replayPlaying:true,
+  postPoints:[], preClub:[], cooldownUntil:0, settingBall:true
+};
+try{ state.history=JSON.parse(localStorage.getItem("balltrack-shots-v1")||"[]"); }catch(e){ state.history=[]; }
+function saveHistory(){ try{ localStorage.setItem("balltrack-shots-v1",JSON.stringify(state.history.slice(0,200))); }catch(e){} }
+function showMsg(t){ var m=$("msg"); if(!t){m.className="msg";m.textContent="";return;} m.textContent=t; m.className="msg show"; }
+
+/* ---------- flight / putting simulation ---------- */
+function simulateFlight(s){
+  var v=s.ballSpeed/MPH, la=s.launch*Math.PI/180, dir=s.direction*Math.PI/180;
+  var vx=v*Math.cos(la)*Math.cos(dir), vy=v*Math.sin(la), vz=v*Math.cos(la)*Math.sin(dir);
+  var x=0,y=0.02,z=0,dt=0.01,t=0,apex=0,pts=[{d:0,h:0,off:0}];
+  var m=0.0459,rho=1.225,A=Math.PI*Math.pow(0.02135,2);
+  var liftK=s.mode==="full"?0.00016:0; /* standard-lift assumption, spin not measured/displayed */
+  var curve=(s.face-s.path)*0.9; /* side drift tendency, low-confidence inputs */
+  while(t<20){
+    var sp=Math.sqrt(vx*vx+vy*vy+vz*vz)||0.001;
+    var drag=0.5*rho*0.25*A*sp/m;
+    var ax=-drag*vx, ay=-9.81-drag*vy+liftK*sp*sp*10, az=-drag*vz+curve*0.012*sp;
+    vx+=ax*dt; vy+=ay*dt; vz+=az*dt; x+=vx*dt; y+=vy*dt; z+=vz*dt; t+=dt;
+    if(y>apex)apex=y;
+    if(pts.length===0||x-pts[pts.length-1].d>1.5)pts.push({d:x,h:Math.max(0,y),off:z});
+    if(y<=0&&t>0.2)break;
+  }
+  pts.push({d:x,h:0,off:z});
+  var carry=x*YD, roll=clamp(carry*0.09*(1-Math.max(0,s.launch-8)/60),2,32);
+  s.carry=carry; s.total=carry+roll; s.apex=apex*YD; s.offline=z*YD;
+  s.flightTime=t; s.traj=pts; return s;
+}
+function simulatePutt(s){
+  var v=s.ballSpeed/MPH, stimp=parseFloat($("stimp").value);
+  var decel=5.5/stimp; /* m/s^2 rolling resistance from stimp */
+  var dist=v*v/(2*decel);
+  s.rollDist=dist; s.skid=clamp(dist*0.12,0.03,1.2);
+  s.holeDist=parseFloat($("holeDist").value);
+  s.pastHole=dist-s.holeDist;
+  s.offlineCm=Math.tan(s.direction*Math.PI/180)*s.holeDist*100;
+  s.tempo=s.tempo||0; s.traj=[]; return s;
+}
+function finalizeShot(s){
+  if(s.mode==="putt")simulatePutt(s); else simulateFlight(s);
+  state.shot=s; renderTiles(); buildSliders(); drawSim(1);
+  $("shotMeta").textContent=s.club+" · "+s.source+" · "+new Date(s.time).toLocaleTimeString("zh-TW",{hour12:false});
+  return s;
+}
+function commitShot(s){
+  finalizeShot(s);
+  state.history.unshift(JSON.parse(JSON.stringify(s,function(k,v){return k==="traj"?undefined:v;})));
+  saveHistory(); renderHistory();
+}
+
+/* ---------- data tiles ---------- */
+function tile(label,value,unit,badge,badgeCls,hero){
+  return '<div class="tile'+(hero?" hero":"")+'"><div class="label"><span>'+label+'</span>'+
+    (badge?'<span class="badge '+badgeCls+'">'+badge+'</span>':"")+'</div>'+
+    '<div class="value">'+value+'<span class="unit">'+unit+'</span></div></div>';
+}
+function fmt(v,d){return (v===null||v===undefined||isNaN(v))?"—":Number(v).toFixed(d===undefined?1:d);}
+function signed(v,d){if(v===null||v===undefined||isNaN(v))return "—";return (v>0?"+":"")+Number(v).toFixed(d===undefined?1:d);}
+function tilesHTML(s){
+  if(!s)return tile("球速","—","mph","","",true)+tile("起飛角","—","°")+tile("Carry","—","yd")+tile("方向","—","°");
+  if(s.mode==="putt"){
+    return tile("推桿初速",fmt(s.ballSpeed,1),"mph","追蹤推估","track",true)
+      +tile("滾動距離",fmt(s.rollDist,2),"m","模擬","sim")
+      +tile("過洞／不足",signed(s.pastHole,2),"m","模擬","sim")
+      +tile("起始方向",signed(s.direction,1),"°","低信心","low")
+      +tile("洞口偏差",signed(s.offlineCm,0),"cm","模擬","sim")
+      +tile("Skid 距離",fmt(s.skid,2),"m","追蹤推估","track")
+      +tile("桿頭速度",fmt(s.clubSpeed,1),"mph","追蹤推估","track")
+      +tile("桿面角度",signed(s.face,1),"°","低信心","low")
+      +tile("桿頭路徑",signed(s.path,1),"°","低信心","low");
+  }
+  return tile("球速",fmt(s.ballSpeed,1),"mph","追蹤推估","track",true)
+    +tile("Carry",fmt(s.carry,0),"yd","模擬","sim")
+    +tile("總距離",fmt(s.total,0),"yd","模擬","sim")
+    +tile("垂直起飛角",fmt(s.launch,1),"°","追蹤推估","track")
+    +tile("水平方向",signed(s.direction,1),"°","低信心","low")
+    +tile("最高點",fmt(s.apex,0),"yd","模擬","sim")
+    +tile("落點偏差",signed(s.offline,1),"yd","模擬","sim")
+    +tile("飛行時間",fmt(s.flightTime,1),"s","模擬","sim")
+    +tile("桿速",fmt(s.clubSpeed,1),"mph","追蹤推估","track")
+    +tile("攻擊角",signed(s.attack,1),"°","追蹤推估","track")
+    +tile("桿頭路徑",signed(s.path,1),"°","低信心","low")
+    +tile("桿面角度",signed(s.face,1),"°","低信心","low")
+    +tile("動態傾角",fmt(s.dynLoft,1),"°","低信心","low")
+    +tile("Smash",s.clubSpeed>1?fmt(s.ballSpeed/s.clubSpeed,2):"—","","推估","track");
+}
+function renderTiles(){
+  var html=tilesHTML(state.shot);
+  $("tiles").innerHTML=html; $("dataTiles").innerHTML=html;
+}
+
+/* ---------- manual correction sliders ---------- */
+var SLIDERS_FULL=[
+  ["ballSpeed","球速 mph",40,190,0.5],["launch","垂直起飛角 °",-2,45,0.1],
+  ["direction","水平方向 °（右正）",-15,15,0.1],["clubSpeed","桿速 mph",20,140,0.5],
+  ["attack","攻擊角 °",-12,10,0.1],["path","桿頭路徑 °",-15,15,0.1],
+  ["face","桿面角度 °",-15,15,0.1],["dynLoft","動態傾角 °",0,50,0.1]];
+var SLIDERS_PUTT=[
+  ["ballSpeed","推桿初速 mph",0.5,12,0.1],["direction","起始方向 °（右正）",-8,8,0.1],
+  ["clubSpeed","桿頭速度 mph",0.5,10,0.1],["path","桿頭路徑 °",-10,10,0.1],
+  ["face","桿面角度 °",-10,10,0.1]];
+function buildSliders(){
+  var box=$("sliders"); var s=state.shot;
+  if(!s){box.innerHTML='<p class="note" style="margin:0">有擊球數據後可在此修正。</p>';return;}
+  var defs=s.mode==="putt"?SLIDERS_PUTT:SLIDERS_FULL;
+  box.innerHTML=defs.map(function(d){
+    return '<div class="field"><label>'+d[1]+'<b id="sv-'+d[0]+'">'+fmt(s[d[0]],1)+'</b></label>'+
+      '<input type="range" data-k="'+d[0]+'" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" value="'+s[d[0]]+'"></div>';
+  }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll("input"),function(inp){
+    inp.addEventListener("input",function(){
+      state.shot[inp.dataset.k]=parseFloat(inp.value);
+      $("sv-"+inp.dataset.k).textContent=fmt(parseFloat(inp.value),1);
+      if(state.shot.mode==="putt")simulatePutt(state.shot); else simulateFlight(state.shot);
+      renderTiles(); drawSim(1);
+    });
+  });
+}
+
+/* ---------- history ---------- */
+function renderHistory(){
+  var box=$("histBox");
+  if(!state.history.length){box.className="hist-empty";box.textContent="尚無紀錄。打一球，或先按「示範擊球」看看畫面。";return;}
+  box.className="hist-wrap";
+  var rows=state.history.map(function(s,i){
+    var main=s.mode==="putt"
+      ? "<td>"+fmt(s.rollDist,2)+" m</td><td>"+signed(s.pastHole,2)+" m</td><td>"+signed(s.offlineCm,0)+" cm</td>"
+      : "<td>"+fmt(s.carry,0)+" yd</td><td>"+fmt(s.apex,0)+" yd</td><td>"+signed(s.offline,1)+" yd</td>";
+    return "<tr><td>"+new Date(s.time).toLocaleTimeString("zh-TW",{hour12:false})+"<br><span style='color:var(--muted)'>"+
+      (s.mode==="putt"?"推桿":s.club)+" · "+s.source+"</span></td>"+
+      "<td>"+fmt(s.ballSpeed,1)+" mph</td><td>"+(s.mode==="putt"?signed(s.direction,1)+"°":fmt(s.launch,1)+"°")+"</td>"+
+      main+'<td><button class="del" data-i="'+i+'">刪除</button></td></tr>';
+  }).join("");
+  box.innerHTML="<table><thead><tr><th>時間</th><th>球速</th><th>角度</th><th>距離</th><th>高度／過洞</th><th>偏差</th><th></th></tr></thead><tbody>"+rows+"</tbody></table>";
+  Array.prototype.forEach.call(box.querySelectorAll(".del"),function(b){
+    b.addEventListener("click",function(){state.history.splice(+b.dataset.i,1);saveHistory();renderHistory();drawSim(1);});
+  });
+}
+
+/* ---------- simulator views ---------- */
+var simAnim=null;
+function sizeCanvas(c){
+  var r=c.parentElement.getBoundingClientRect(), dpr=Math.min(2,window.devicePixelRatio||1);
+  c.width=Math.max(320,r.width*dpr); c.height=Math.max(200,r.height*dpr);
+  return {w:c.width,h:c.height};
+}
+function drawSim(progress){
+  var view=state.view;
+  if(view!=="range"&&view!=="side"&&view!=="top"&&view!=="split"&&view!=="green")return;
+  var c=$("simCanvas"), ctx=c.getContext("2d"), sz=sizeCanvas(c), W=sz.w,H=sz.h;
+  var s=state.shot;
+  if(view==="green"||(s&&s.mode==="putt"&&view!=="side"))drawGreen(ctx,W,H,s,progress);
+  else if(view==="side")drawSide(ctx,W,H,s,progress);
+  else if(view==="top")drawTop(ctx,W,H,s,progress);
+  else drawRange(ctx,W,H,s,progress);
+}
+function animateSim(){
+  if(simAnim)cancelAnimationFrame(simAnim);
+  var t0=performance.now();
+  function step(now){
+    var p=clamp((now-t0)/2600,0,1);
+    drawSim(p);
+    if(p<1)simAnim=requestAnimationFrame(step);
+  }
+  simAnim=requestAnimationFrame(step);
+}
+function noShot(ctx,W,H,text){
+  ctx.fillStyle="#8fa6b3";ctx.font="600 "+Math.max(15,H*0.035)+"px sans-serif";
+  ctx.textAlign="center";ctx.fillText(text,W/2,H/2);
+}
+/* ---- shared simulator drawing helpers ---- */
+var TRAJ="#ffc94d";
+function rng(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function mix(c1,c2,t,alpha){
+  var r=Math.round(c1[0]+(c2[0]-c1[0])*t),g=Math.round(c1[1]+(c2[1]-c1[1])*t),b=Math.round(c1[2]+(c2[2]-c1[2])*t);
+  return "rgba("+r+","+g+","+b+","+(alpha===undefined?1:alpha)+")";
+}
+function rr(ctx,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r);ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h);ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r);ctx.arcTo(x,y,x+r,y,r);ctx.closePath();
+}
+function viewScale(ctx,W,H){
+  var cw=ctx.canvas.clientWidth||W,ch=ctx.canvas.clientHeight||H;
+  return {u:W/Math.max(1,cw),cw:cw,ch:ch,small:cw<540};
+}
+function glass(ctx,x,y,w,h,u){
+  ctx.save();
+  ctx.shadowColor="rgba(0,0,0,.38)";ctx.shadowBlur=18*u;ctx.shadowOffsetY=6*u;
+  rr(ctx,x,y,w,h,13*u);ctx.fillStyle="rgba(8,15,20,.62)";ctx.fill();
+  ctx.shadowColor="transparent";
+  rr(ctx,x,y,w,h,13*u);ctx.strokeStyle="rgba(220,240,245,.20)";ctx.lineWidth=Math.max(1,u);ctx.stroke();
+  rr(ctx,x+u,y+u,w-2*u,h*0.5,12*u);ctx.fillStyle="rgba(255,255,255,.05)";ctx.fill();
+  ctx.restore();
+}
+function pill(ctx,x,y,text,u,align,accent){
+  ctx.save();ctx.font="700 "+12.5*u+"px sans-serif";
+  var w=ctx.measureText(text).width+22*u,h=26*u;
+  var px=align==="center"?x-w/2:(align==="right"?x-w:x);
+  glass(ctx,px,y-h/2,w,h,u);
+  ctx.fillStyle=accent||"#f2f7f5";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(text,px+w/2,y+u);ctx.restore();
+  return w;
+}
+function smoothPath(ctx,pts){
+  if(pts.length<2)return;
+  ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+  if(pts.length===2){ctx.lineTo(pts[1].x,pts[1].y);return;}
+  for(var i=1;i<pts.length-1;i++){
+    var mx=(pts[i].x+pts[i+1].x)/2,my=(pts[i].y+pts[i+1].y)/2;
+    ctx.quadraticCurveTo(pts[i].x,pts[i].y,mx,my);
+  }
+  ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);
+}
+function glowLine(ctx,pts,u){
+  if(pts.length<2)return;
+  ctx.save();ctx.lineJoin="round";ctx.lineCap="round";
+  ctx.strokeStyle="rgba(255,170,40,.20)";ctx.lineWidth=11*u;smoothPath(ctx,pts);ctx.stroke();
+  ctx.strokeStyle="rgba(255,190,60,.45)";ctx.lineWidth=5.5*u;smoothPath(ctx,pts);ctx.stroke();
+  ctx.shadowColor="rgba(255,185,60,.85)";ctx.shadowBlur=12*u;
+  ctx.strokeStyle=TRAJ;ctx.lineWidth=2.6*u;smoothPath(ctx,pts);ctx.stroke();
+  ctx.shadowBlur=0;ctx.strokeStyle="rgba(255,250,230,.95)";ctx.lineWidth=1.1*u;smoothPath(ctx,pts);ctx.stroke();
+  ctx.restore();
+}
+function ballDot(ctx,x,y,r,u){
+  ctx.save();
+  ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=8*u;ctx.shadowOffsetY=3*u;
+  var g=ctx.createRadialGradient(x-r*0.35,y-r*0.4,r*0.15,x,y,r);
+  g.addColorStop(0,"#ffffff");g.addColorStop(0.75,"#eef2f0");g.addColorStop(1,"#b9c4c2");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.restore();
+}
+function cloud(ctx,x,y,w,alpha,rand){
+  ctx.save();
+  for(var i=0;i<7;i++){
+    var cx=x+(rand()-0.5)*w*0.72,cy=y+(rand()-0.5)*w*0.10,r=w*(0.13+rand()*0.15);
+    var g=ctx.createRadialGradient(cx,cy-r*0.25,r*0.1,cx,cy,r);
+    g.addColorStop(0,"rgba(255,255,255,"+(alpha)+")");
+    g.addColorStop(0.65,"rgba(240,246,250,"+(alpha*0.55)+")");
+    g.addColorStop(1,"rgba(240,246,250,0)");
+    ctx.fillStyle=g;ctx.beginPath();
+    ctx.ellipse(cx,cy,r*2.1,r*0.40,0,0,7);ctx.fill();
+  }
+  ctx.restore();
+}
+function treeShape(ctx,x,y,h,rand,shade){
+  var dark=mix([18,48,34],[92,122,108],shade),mid=mix([30,74,46],[108,142,118],shade),
+      lite=mix([66,116,70],[146,176,146],shade);
+  ctx.save();
+  ctx.strokeStyle=mix([46,36,26],[104,98,88],shade);
+  ctx.lineWidth=Math.max(1,h*0.028);ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(rand()-0.5)*h*0.05,y-h*0.34);ctx.stroke();
+  ctx.lineWidth=Math.max(0.7,h*0.014);
+  ctx.beginPath();ctx.moveTo(x,y-h*0.22);ctx.lineTo(x-h*0.13,y-h*0.42);
+  ctx.moveTo(x,y-h*0.26);ctx.lineTo(x+h*0.12,y-h*0.48);ctx.stroke();
+  var layers=16;
+  for(var i=0;i<layers;i++){
+    var t=i/(layers-1),
+        spread=h*0.30*(1-t*0.55),
+        bx=x+(rand()-0.5)*spread*1.5,
+        by=y-h*(0.30+t*0.62)+(rand()-0.5)*h*0.05,
+        r=h*(0.16-t*0.06)*(0.75+rand()*0.55);
+    ctx.fillStyle=i%3===0?mid:dark;
+    ctx.beginPath();ctx.ellipse(bx,by,r*1.18,r*0.82,(rand()-0.5)*0.5,0,7);ctx.fill();
+  }
+  for(var j=0;j<14;j++){
+    var hx=x+(rand()-0.35)*h*0.34,hy=y-h*(0.42+rand()*0.52),hr=h*(0.028+rand()*0.045);
+    ctx.fillStyle=lite;ctx.globalAlpha=0.35+rand()*0.3;
+    ctx.beginPath();ctx.arc(hx,hy,hr,0,7);ctx.fill();
+  }
+  ctx.globalAlpha=1;ctx.restore();
+}
+function fairwayHalf(d){return 31-14*clamp(d/320,0,1);}
+
+/* ---- 3D driving range (full swing: no green, no flag) ---- */
+function drawRange(ctx,W,H,s,p){
+  var vs=viewScale(ctx,W,H),u=vs.u,rand=rng(20261214);
+  var horizon=H*0.405,cx=W/2,F=58;
+  function fac(d){return F/(F+Math.max(0,d));}
+  function proj(d,off,h){
+    var f=fac(d);
+    return {x:cx+(off+5.5)*W*0.0122*f,y:horizon+(H-horizon)*f-(h||0)*H*0.0235*f,f:f};
+  }
+  /* sky */
+  var sky=ctx.createLinearGradient(0,0,0,horizon*1.25);
+  sky.addColorStop(0,"#6d9fc6");sky.addColorStop(0.45,"#9dc2dc");
+  sky.addColorStop(0.8,"#d9e8ec");sky.addColorStop(1,"#f2e7cf");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon+2);
+  var sun=ctx.createRadialGradient(W*0.80,H*0.10,4,W*0.80,H*0.10,W*0.34);
+  sun.addColorStop(0,"rgba(255,246,214,.95)");sun.addColorStop(0.18,"rgba(255,238,196,.45)");
+  sun.addColorStop(1,"rgba(255,238,196,0)");
+  ctx.fillStyle=sun;ctx.fillRect(0,0,W,horizon);
+  cloud(ctx,W*0.20,H*0.09,W*0.34,0.5,rand);
+  cloud(ctx,W*0.58,H*0.06,W*0.28,0.42,rand);
+  cloud(ctx,W*0.88,H*0.18,W*0.30,0.36,rand);
+  cloud(ctx,W*0.38,H*0.19,W*0.24,0.3,rand);
+  /* distant mountains, two hazy layers */
+  function ridge(baseY,amp,color,seed){
+    var r=rng(seed);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,baseY);
+    var x=0;
+    while(x<W){var w=W*(0.08+r()*0.14);x+=w;
+      ctx.lineTo(Math.min(x,W),baseY-amp*(0.35+r()*0.85));}
+    ctx.lineTo(W,baseY);ctx.closePath();ctx.fill();
+  }
+  ridge(horizon+2,H*0.115,"rgba(104,140,160,.55)",77);
+  ridge(horizon+2,H*0.070,"rgba(74,116,112,.65)",78);
+  /* far tree line */
+  for(var i=0;i<90;i++){
+    var tx=(i/89)*W+(rand()-0.5)*W*0.012,th=H*(0.022+rand()*0.026);
+    ctx.fillStyle=mix([44,92,66],[120,152,132],rand()*0.7,0.92);
+    ctx.beginPath();ctx.arc(tx,horizon-th*0.35,th*0.62,0,7);ctx.fill();
+  }
+  /* rough base */
+  var rough=ctx.createLinearGradient(0,horizon,0,H);
+  rough.addColorStop(0,"#68855f");rough.addColorStop(0.35,"#476f4b");
+  rough.addColorStop(1,"#2a5234");
+  ctx.fillStyle=rough;ctx.fillRect(0,horizon,W,H-horizon);
+  /* fairway with longitudinal mowing stripes, fogged by distance */
+  var bands=10,dStep=10;
+  for(var d=0;d<320;d+=dStep){
+    var d2=d+dStep,shade=clamp(d/320,0,1);
+    for(var b=0;b<bands;b++){
+      var o1=-fairwayHalf(d)+2*fairwayHalf(d)*b/bands,
+          o2=-fairwayHalf(d)+2*fairwayHalf(d)*(b+1)/bands,
+          o3=-fairwayHalf(d2)+2*fairwayHalf(d2)*(b+1)/bands,
+          o4=-fairwayHalf(d2)+2*fairwayHalf(d2)*b/bands;
+      var base=(b%2===0)?[88,142,84]:[79,132,78];
+      if(Math.floor(d/25)%2===0)base=[base[0]+4,base[1]+5,base[2]+4];
+      ctx.fillStyle=mix(base,[168,196,178],shade*0.55);
+      var a=proj(d,o1,0),bb=proj(d,o2,0),c2=proj(d2,o3,0),dd=proj(d2,o4,0);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(bb.x,bb.y);
+      ctx.lineTo(c2.x,c2.y);ctx.lineTo(dd.x,dd.y);ctx.closePath();ctx.fill();
+    }
+  }
+  /* landing target rings painted on the range */
+  [[100,-9],[150,8],[200,-6],[250,5]].forEach(function(tg){
+    var c=proj(tg[0],tg[1],0),rx=10*W*0.0122*c.f,
+        ry=Math.max(2*u,(proj(tg[0]-11,tg[1],0).y-proj(tg[0]+11,tg[1],0).y)/2);
+    [1,0.62,0.3].forEach(function(k,ki){
+      ctx.strokeStyle=ki===1?"rgba(255,201,77,.75)":"rgba(255,255,255,.55)";
+      ctx.lineWidth=Math.max(1,2.2*u*c.f+0.6*u);
+      ctx.beginPath();ctx.ellipse(c.x,c.y,rx*k,ry*k,0,0,7);ctx.stroke();
+    });
+  });
+  /* distance lines + numbers painted on grass */
+  [50,100,150,200,250,300].forEach(function(dist){
+    var hw=fairwayHalf(dist),a=proj(dist,-hw,0),b=proj(dist,hw,0);
+    ctx.strokeStyle="rgba(255,255,255,.42)";ctx.lineWidth=Math.max(1,1.6*u*a.f+0.5*u);
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    var lp=proj(dist,hw*0.55,0),fs=Math.max(9*u,30*u*lp.f);
+    ctx.save();ctx.translate(lp.x,lp.y+fs*0.18);ctx.transform(1,0,-0.18,0.42,0,0);
+    ctx.font="800 "+fs+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillStyle="rgba(255,255,255,.78)";ctx.fillText(dist+"",0,0);ctx.restore();
+    /* side distance sign */
+    var sp=proj(dist,hw+4.5,0),sh=H*0.0205*sp.f*2.1,sw=Math.max(20*u,sh*1.5);
+    ctx.strokeStyle="rgba(60,50,38,.85)";ctx.lineWidth=Math.max(1,2*u*sp.f);
+    ctx.beginPath();ctx.moveTo(sp.x,sp.y);ctx.lineTo(sp.x,sp.y-sh);ctx.stroke();
+    rr(ctx,sp.x-sw/2,sp.y-sh-Math.max(13*u,sh*0.62),sw,Math.max(13*u,sh*0.62),3*u);
+    ctx.fillStyle="rgba(10,22,28,.82)";ctx.fill();
+    ctx.strokeStyle="rgba(255,255,255,.35)";ctx.lineWidth=Math.max(0.7,u*0.7);ctx.stroke();
+    ctx.fillStyle="#f5f8f6";ctx.font="800 "+Math.max(8.5*u,sh*0.4)+"px sans-serif";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(dist,sp.x,sp.y-sh-Math.max(13*u,sh*0.62)/2+u*0.5);
+  });
+  /* rough texture + tree shadows */
+  var tr=rng(991);
+  for(var k=0;k<420;k++){
+    var gd=tr()*230,side=tr()<0.5?-1:1,
+        go=side*(fairwayHalf(gd)+2+tr()*46),gp=proj(gd,go,0);
+    if(gp.x<-10||gp.x>W+10)continue;
+    ctx.strokeStyle=tr()<0.5?"rgba(20,60,30,.35)":"rgba(140,190,120,.28)";
+    ctx.lineWidth=Math.max(0.7,u*gp.f*1.6);
+    ctx.beginPath();ctx.moveTo(gp.x,gp.y);
+    ctx.lineTo(gp.x+(tr()-0.5)*4*u,gp.y-(2+tr()*5)*u*gp.f-1);ctx.stroke();
+  }
+  /* side trees, far to near, with cast shadows */
+  var trees=[],td=318;
+  while(td>34){
+    var r1=rng(Math.floor(td)*7+3);
+    trees.push({d:td,off:-(fairwayHalf(td)+13+r1()*24),h:11+r1()*5.5,seed:Math.floor(td)*13+1});
+    trees.push({d:td-6-r1()*8,off:(fairwayHalf(td)+13+r1()*24),h:11+r1()*5.5,seed:Math.floor(td)*17+2});
+    td-=15+r1()*9;
+  }
+  trees.sort(function(a,b){return b.d-a.d;});
+  trees.forEach(function(t){
+    var base=proj(t.d,t.off,0);
+    if(base.x<-W*0.12||base.x>W*1.12)return;
+    var shEnd=proj(Math.max(0,t.d-9),t.off-(t.off>0?13:-4),0);
+    ctx.fillStyle="rgba(12,42,24,.30)";
+    ctx.beginPath();
+    ctx.ellipse((base.x+shEnd.x)/2,(base.y+shEnd.y)/2,
+      Math.abs(shEnd.x-base.x)/2+H*0.012*base.f,Math.max(2*u,H*0.016*base.f),
+      Math.atan2(shEnd.y-base.y,shEnd.x-base.x),0,7);ctx.fill();
+    treeShape(ctx,base.x,base.y,t.h*H*0.0205*base.f,rng(t.seed),clamp(t.d/330,0,1)*0.75);
+  });
+  /* haze over far ground */
+  var haze=ctx.createLinearGradient(0,horizon,0,horizon+(H-horizon)*0.42);
+  haze.addColorStop(0,"rgba(226,238,238,.42)");haze.addColorStop(1,"rgba(226,238,238,0)");
+  ctx.fillStyle=haze;ctx.fillRect(0,horizon,W,(H-horizon)*0.42);
+  /* tee box foreground */
+  var teePts=[proj(-3,-15,0),proj(-3,15,0),proj(13,12.5,0),proj(13,-12.5,0)];
+  ctx.fillStyle="#5b9a5f";ctx.beginPath();
+  teePts.forEach(function(q,i){if(i===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);});
+  ctx.closePath();ctx.fill();
+  ctx.save();ctx.clip();
+  for(var tb=0;tb<8;tb++){
+    if(tb%2)continue;
+    var t1=proj(-3,-15+30*tb/8,0),t2=proj(-3,-15+30*(tb+1)/8,0),
+        t3=proj(13,-12.5+25*(tb+1)/8,0),t4=proj(13,-12.5+25*tb/8,0);
+    ctx.fillStyle="rgba(255,255,255,.07)";ctx.beginPath();
+    ctx.moveTo(t1.x,t1.y);ctx.lineTo(t2.x,t2.y);ctx.lineTo(t3.x,t3.y);ctx.lineTo(t4.x,t4.y);
+    ctx.closePath();ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle="rgba(255,255,255,.30)";ctx.lineWidth=Math.max(1,u);
+  ctx.beginPath();
+  teePts.forEach(function(q,i){if(i===0)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);});
+  ctx.closePath();ctx.stroke();
+  [-7,7].forEach(function(off){
+    var m=proj(4,off,0);
+    ctx.fillStyle="rgba(10,40,24,.35)";ctx.beginPath();
+    ctx.ellipse(m.x+4*u,m.y+2*u,7*u,2.6*u,0,0,7);ctx.fill();
+    ballDot(ctx,m.x,m.y-3*u,4.6*u,u);
+    ctx.fillStyle="#2e7d5b";ctx.beginPath();ctx.arc(m.x,m.y-3*u,4.6*u,Math.PI,0);ctx.fill();
+  });
+  var teeBall=proj(3.2,0,0);
+  ctx.fillStyle="rgba(10,40,24,.4)";ctx.beginPath();
+  ctx.ellipse(teeBall.x+7*u,teeBall.y+3*u,11*u,3.4*u,0,0,7);ctx.fill();
+  ctx.strokeStyle="#e8e2d2";ctx.lineWidth=2.4*u;
+  ctx.beginPath();ctx.moveTo(teeBall.x,teeBall.y);ctx.lineTo(teeBall.x,teeBall.y-7*u);ctx.stroke();
+  if(!s||!s.traj||p<=0.01)ballDot(ctx,teeBall.x,teeBall.y-11*u,5.4*u,u);
+  /* trajectory */
+  var landing=null;
+  if(s&&s.traj&&s.traj.length>1){
+    var n=Math.max(2,Math.floor(s.traj.length*clamp(p,0,1)));
+    var pts=[],shadowPts=[];
+    for(var i2=0;i2<n;i2++){
+      var q=s.traj[i2];
+      pts.push(proj(3.2+q.d*YD,q.off*YD,Math.max(0.12,q.h*YD)));
+      shadowPts.push(proj(3.2+q.d*YD,q.off*YD,0));
+    }
+    ctx.save();ctx.strokeStyle="rgba(10,44,26,.38)";ctx.lineWidth=3*u;
+    ctx.lineJoin="round";smoothPath(ctx,shadowPts);ctx.stroke();ctx.restore();
+    glowLine(ctx,pts,u);
+    var cur=s.traj[n-1],cp=pts[pts.length-1],csh=shadowPts[shadowPts.length-1];
+    ctx.fillStyle="rgba(10,44,26,.42)";ctx.beginPath();
+    ctx.ellipse(csh.x,csh.y,Math.max(3*u,9*u*cp.f),Math.max(1.4*u,3*u*cp.f),0,0,7);ctx.fill();
+    ballDot(ctx,cp.x,cp.y,Math.max(3.4*u,6.4*u*cp.f+2.4*u),u);
+    if(p>=1){
+      var end=s.traj[s.traj.length-1];
+      landing=proj(3.2+end.d*YD,end.off*YD,0);
+      [16,10].forEach(function(rad,ri){
+        ctx.strokeStyle=ri?"rgba(255,201,77,.95)":"rgba(255,255,255,.75)";
+        ctx.lineWidth=2*u;ctx.beginPath();
+        ctx.ellipse(landing.x,landing.y,rad*u,rad*0.36*u,0,0,7);ctx.stroke();
+      });
+      ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=1.2*u;ctx.setLineDash([3*u,4*u]);
+      ctx.beginPath();ctx.moveTo(landing.x,landing.y);ctx.lineTo(landing.x,landing.y-34*u);ctx.stroke();
+      ctx.setLineDash([]);
+      var lx=clamp(landing.x,86*u,W-86*u),ly=Math.max(52*u,landing.y-52*u);
+      pill(ctx,lx,ly,"CARRY "+fmt(s.carry,0)+" yd",u,"center",TRAJ);
+    }
+  }
+  /* vignette */
+  var vg=ctx.createRadialGradient(cx,H*0.52,H*0.42,cx,H*0.52,W*0.72);
+  vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(4,14,18,.34)");
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  drawRangeHUD(ctx,W,H,s,u,vs.small);
+}
+function drawRangeHUD(ctx,W,H,s,u,small){
+  var pad=12*u;
+  /* left data column */
+  var lw=small?Math.min(138*u,W*0.38):Math.min(172*u,W*0.27);
+  var rows=s?[["球速",fmt(s.ballSpeed,small?0:1)+" mph"],["起飛角",fmt(s.launch,1)+"°"],
+    ["最高點",fmt(s.apex,0)+" yd"],["落點偏差",signed(s.offline,1)+" yd"]]:[];
+  if(small)rows=rows.slice(0,3);
+  var lh=(s?86:64)*u+rows.length*34*u;
+  glass(ctx,pad,pad,lw,lh,u);
+  ctx.textBaseline="alphabetic";ctx.textAlign="left";
+  ctx.fillStyle="rgba(220,238,242,.72)";ctx.font="700 "+10.5*u+"px sans-serif";
+  ctx.fillText(s?"CARRY":"練習場",pad+14*u,pad+22*u);
+  ctx.fillStyle="#ffffff";ctx.font="800 "+(small?30:38)*u+"px sans-serif";
+  ctx.fillText(s?fmt(s.carry,0):"—",pad+13*u,pad+(small?56:64)*u);
+  if(s){
+    var cw=ctx.measureText(fmt(s.carry,0)).width;
+    ctx.fillStyle="rgba(220,238,242,.75)";ctx.font="700 "+13*u+"px sans-serif";
+    ctx.fillText("yd",pad+17*u+cw,pad+(small?56:64)*u);
+  }
+  rows.forEach(function(r,i){
+    var y=pad+(small?80:92)*u+i*34*u;
+    ctx.strokeStyle="rgba(255,255,255,.10)";ctx.lineWidth=Math.max(1,u*0.8);
+    ctx.beginPath();ctx.moveTo(pad+14*u,y-16*u);ctx.lineTo(pad+lw-14*u,y-16*u);ctx.stroke();
+    ctx.fillStyle="rgba(220,238,242,.68)";ctx.font="600 "+11*u+"px sans-serif";
+    ctx.fillText(r[0],pad+14*u,y);
+    ctx.fillStyle="#f6faf8";ctx.font="750 "+(small?13.5:15)*u+"px sans-serif";ctx.textAlign="right";
+    ctx.fillText(r[1],pad+lw-14*u,y);ctx.textAlign="left";
+  });
+  if(!s){
+    ctx.fillStyle="rgba(230,242,244,.82)";ctx.font="600 "+11.5*u+"px sans-serif";
+    ctx.fillText("尚無擊球",pad+14*u,pad+48*u);
+  }
+  /* right dispersion inset */
+  var iw=small?Math.min(98*u,W*0.27):Math.min(148*u,W*0.24),ih=iw*0.92;
+  var ix=W-pad-iw,iy=pad;
+  glass(ctx,ix,iy,iw,ih,u);
+  ctx.fillStyle="rgba(220,238,242,.72)";ctx.font="700 "+10*u+"px sans-serif";ctx.textAlign="left";
+  ctx.fillText("落點散布",ix+11*u,iy+18*u);
+  var mx=ix+iw/2,mTop=iy+26*u,mBot=iy+ih-10*u;
+  function mY(d){return mBot-(mBot-mTop)*clamp(d/320,0,1);}
+  function mX(off,d){return mx+off*iw*0.011*(1-clamp(d/320,0,1)*0.35);}
+  ctx.fillStyle="rgba(84,160,92,.55)";ctx.beginPath();
+  ctx.moveTo(mX(-30,0),mBot);ctx.lineTo(mX(30,0),mBot);
+  ctx.lineTo(mX(17,320),mTop);ctx.lineTo(mX(-17,320),mTop);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.28)";ctx.lineWidth=Math.max(0.7,u*0.7);
+  [100,200,300].forEach(function(d){
+    ctx.beginPath();ctx.moveTo(mX(-fairwayHalf(d),d),mY(d));
+    ctx.lineTo(mX(fairwayHalf(d),d),mY(d));ctx.stroke();
+  });
+  ctx.strokeStyle="rgba(255,255,255,.4)";ctx.setLineDash([3*u,3*u]);
+  ctx.beginPath();ctx.moveTo(mx,mBot);ctx.lineTo(mx,mTop);ctx.stroke();ctx.setLineDash([]);
+  state.history.filter(function(h){return h.mode!=="putt";}).slice(0,40).forEach(function(h){
+    ctx.fillStyle="rgba(255,255,255,.65)";ctx.beginPath();
+    ctx.arc(mX(h.offline||0,h.carry||0),mY(h.carry||0),2.2*u,0,7);ctx.fill();
+  });
+  if(s){
+    ctx.fillStyle=TRAJ;ctx.strokeStyle="#fff";ctx.lineWidth=1.2*u;
+    ctx.beginPath();ctx.arc(mX(s.offline,s.carry),mY(s.carry),4*u,0,7);ctx.fill();ctx.stroke();
+  }
+  /* bottom corner pills */
+  pill(ctx,pad,H-20*u,(s?s.club+" · "+s.source:"等待擊球"),u,"left");
+  if(s)pill(ctx,W-pad,H-20*u,"總距離 "+fmt(s.total,0)+" yd",u,"right");
+  else pill(ctx,W-pad,H-20*u,"開啟攝影機待命，或按示範擊球",u,"right");
+}
+
+/* ---- side trajectory: dark analysis panel ---- */
+function drawSide(ctx,W,H,s,p){
+  var vs=viewScale(ctx,W,H),u=vs.u,rand=rng(4242);
+  var bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,"#0d1b28");bg.addColorStop(0.62,"#14303c");bg.addColorStop(1,"#0a1a20");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  var glow=ctx.createRadialGradient(W*0.78,H*0.16,4,W*0.78,H*0.16,W*0.42);
+  glow.addColorStop(0,"rgba(255,214,150,.20)");glow.addColorStop(1,"rgba(255,214,150,0)");
+  ctx.fillStyle=glow;ctx.fillRect(0,0,W,H*0.75);
+  cloud(ctx,W*0.24,H*0.13,W*0.26,0.16,rand);
+  cloud(ctx,W*0.66,H*0.09,W*0.20,0.12,rand);
+  var padL=(vs.small?40:54)*u,padR=18*u,padT=54*u,padB=44*u;
+  var maxD=s?Math.max(80,Math.ceil(s.carry*1.14/50)*50):300;
+  var maxH=s?Math.max(16,Math.ceil(s.apex*1.32/10)*10):40;
+  function X(d){return padL+(W-padL-padR)*d/maxD;}
+  function Y(h){return H-padB-(H-padT-padB)*h/maxH;}
+  /* distant hills + tree silhouettes behind ground line */
+  ctx.fillStyle="rgba(52,96,96,.55)";ctx.beginPath();ctx.moveTo(padL,Y(0));
+  for(var hx=0;hx<=10;hx++)ctx.lineTo(padL+(W-padL-padR)*hx/10,Y(0)-H*(0.035+0.05*Math.abs(Math.sin(hx*1.7))));
+  ctx.lineTo(W-padR,Y(0));ctx.closePath();ctx.fill();
+  for(var ti=0;ti<46;ti++){
+    var tx=padL+(W-padL-padR)*(ti/45)+(rand()-0.5)*8*u,th=H*(0.028+rand()*0.035);
+    ctx.fillStyle="rgba(30,72,58,.8)";ctx.beginPath();
+    ctx.arc(tx,Y(0)-th*0.4,th*0.6,0,7);ctx.fill();
+  }
+  /* fine grid */
+  ctx.font="600 "+10.5*u+"px sans-serif";
+  var dStep=maxD>220?50:25;
+  for(var d=0;d<=maxD;d+=dStep){
+    ctx.strokeStyle=d%100===0?"rgba(190,225,235,.16)":"rgba(190,225,235,.07)";
+    ctx.lineWidth=Math.max(0.7,u*0.7);
+    ctx.beginPath();ctx.moveTo(X(d),padT-8*u);ctx.lineTo(X(d),Y(0));ctx.stroke();
+    ctx.fillStyle="rgba(200,226,234,.62)";ctx.textAlign="center";
+    ctx.fillText(d+"",X(d),Y(0)+17*u);
+  }
+  var hStep=maxH>34?10:5;
+  for(var h=0;h<=maxH;h+=hStep){
+    ctx.strokeStyle=h%10===0?"rgba(190,225,235,.16)":"rgba(190,225,235,.07)";
+    ctx.lineWidth=Math.max(0.7,u*0.7);
+    ctx.beginPath();ctx.moveTo(padL,Y(h));ctx.lineTo(W-padR,Y(h));ctx.stroke();
+    ctx.fillStyle="rgba(200,226,234,.62)";ctx.textAlign="right";
+    ctx.fillText(h+"",padL-7*u,Y(h)+3.5*u);
+  }
+  ctx.fillStyle="rgba(200,226,234,.55)";ctx.textAlign="left";
+  ctx.fillText("高度 yd",padL-34*u,padT-20*u);
+  ctx.textAlign="right";ctx.fillText("距離 yd",W-padR,Y(0)+32*u);
+  /* ground with mowing bands */
+  var gg=ctx.createLinearGradient(0,Y(0),0,H);
+  gg.addColorStop(0,"#3d7d49");gg.addColorStop(1,"#1c4429");
+  ctx.fillStyle=gg;ctx.fillRect(padL,Y(0),W-padL-padR,padB);
+  for(var bd=0;bd<maxD;bd+=25){
+    if(Math.floor(bd/25)%2)continue;
+    ctx.fillStyle="rgba(255,255,255,.06)";
+    ctx.fillRect(X(bd),Y(0),X(Math.min(maxD,bd+25))-X(bd),padB);
+  }
+  ctx.strokeStyle="rgba(255,255,255,.35)";ctx.lineWidth=Math.max(1,u);
+  ctx.beginPath();ctx.moveTo(padL,Y(0));ctx.lineTo(W-padR,Y(0));ctx.stroke();
+  /* distance numbers on ground */
+  ctx.textAlign="center";ctx.font="800 "+11*u+"px sans-serif";
+  [100,200,300].forEach(function(dist){
+    if(dist>maxD)return;
+    ctx.fillStyle="rgba(255,255,255,.55)";
+    ctx.fillText(dist,X(dist),Y(0)+padB*0.72);
+  });
+  if(!s||!s.traj){
+    pill(ctx,W/2,H*0.46,"尚無擊球數據",u,"center");
+    return;
+  }
+  /* launch angle wedge */
+  ctx.save();
+  ctx.strokeStyle="rgba(255,255,255,.5)";ctx.lineWidth=1.4*u;ctx.setLineDash([4*u,4*u]);
+  ctx.beginPath();ctx.moveTo(X(0),Y(0));
+  ctx.lineTo(X(maxD*0.16),Y(Math.tan(s.launch*Math.PI/180)*maxD*0.16));ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle="rgba(255,201,77,.8)";ctx.lineWidth=1.6*u;
+  ctx.beginPath();ctx.arc(X(0),Y(0),34*u,-s.launch*Math.PI/180,0);ctx.stroke();
+  ctx.restore();
+  pill(ctx,X(maxD*0.075)+8*u,Y(Math.tan(s.launch*Math.PI/180)*maxD*0.075)-16*u,
+    "起飛角 "+fmt(s.launch,1)+"°",u,"left");
+  var n=Math.max(2,Math.floor(s.traj.length*clamp(p,0,1)));
+  var pts=[];
+  for(var i=0;i<n;i++)pts.push({x:X(s.traj[i].d*YD),y:Y(Math.max(0,s.traj[i].h*YD))});
+  glowLine(ctx,pts,u);
+  var cur=s.traj[n-1],cp=pts[pts.length-1];
+  ctx.fillStyle="rgba(6,26,16,.5)";ctx.beginPath();
+  ctx.ellipse(cp.x,Y(0)+4*u,10*u,3*u,0,0,7);ctx.fill();
+  ballDot(ctx,cp.x,cp.y,5*u,u);
+  if(p>=1){
+    var apexPt=s.traj[0];
+    s.traj.forEach(function(q){if(q.h>apexPt.h)apexPt=q;});
+    var ax=X(apexPt.d*YD),ay=Y(apexPt.h*YD);
+    ctx.save();ctx.strokeStyle="rgba(255,255,255,.45)";ctx.lineWidth=1.1*u;ctx.setLineDash([3*u,4*u]);
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax,Y(0));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(padL,ay);ctx.lineTo(ax,ay);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(ax,ay,3.4*u,0,7);ctx.fill();ctx.restore();
+    pill(ctx,clamp(ax,80*u,W-80*u),Math.max(30*u,ay-24*u),"最高點 "+fmt(s.apex,0)+" yd",u,"center",TRAJ);
+    var lx=X(s.carry);
+    [15,9].forEach(function(rad,ri){
+      ctx.strokeStyle=ri?"rgba(255,201,77,.95)":"rgba(255,255,255,.7)";ctx.lineWidth=2*u;
+      ctx.beginPath();ctx.ellipse(lx,Y(0)+3*u,rad*u,rad*0.32*u,0,0,7);ctx.stroke();
+    });
+    pill(ctx,clamp(lx,76*u,W-76*u),Y(0)-30*u,"CARRY "+fmt(s.carry,0)+" yd",u,"center",TRAJ);
+  }
+  /* HUD strip top-left */
+  var hw=Math.min(330*u,W-padL-padR),hh=40*u;
+  glass(ctx,padL,10*u,hw,hh,u);
+  ctx.textAlign="left";ctx.textBaseline="middle";
+  var items=[["球速",fmt(s.ballSpeed,1)+" mph"],["起飛角",fmt(s.launch,1)+"°"],["飛行",fmt(s.flightTime,1)+" s"]];
+  items.forEach(function(it,i){
+    var x=padL+14*u+i*(hw/3);
+    ctx.fillStyle="rgba(210,232,238,.65)";ctx.font="600 "+10*u+"px sans-serif";
+    ctx.fillText(it[0],x,10*u+13*u);
+    ctx.fillStyle="#fff";ctx.font="800 "+15*u+"px sans-serif";
+    ctx.fillText(it[1],x,10*u+29*u);
+  });
+  ctx.textBaseline="alphabetic";
+}
+
+/* ---- top-down aerial range / dispersion ---- */
+function drawTop(ctx,W,H,s,p){
+  var vs=viewScale(ctx,W,H),u=vs.u,rand=rng(13579);
+  var rough=ctx.createRadialGradient(W/2,H*0.45,H*0.1,W/2,H*0.5,W*0.75);
+  rough.addColorStop(0,"#2e633c");rough.addColorStop(1,"#173d27");
+  ctx.fillStyle=rough;ctx.fillRect(0,0,W,H);
+  var cx=W/2,base=H*0.945,top=H*0.055,maxD=320;
+  function Y(d){return base-(base-top)*clamp(d/maxD,0,1);}
+  function X(off,d){return cx+off*W*0.0086*(1-clamp(d/maxD,0,1)*0.34);}
+  function fairwayPath(){
+    ctx.beginPath();
+    for(var d=0;d<=maxD;d+=16){
+      var x=X(-fairwayHalf(d),d),y=Y(d);
+      if(d===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    for(var d2=maxD;d2>=0;d2-=16)ctx.lineTo(X(fairwayHalf(d2),d2),Y(d2));
+    ctx.closePath();
+  }
+  /* rough texture */
+  for(var k=0;k<700;k++){
+    var gx=rand()*W,gy=rand()*H;
+    ctx.fillStyle=rand()<0.5?"rgba(16,54,30,.35)":"rgba(120,180,110,.16)";
+    ctx.beginPath();ctx.arc(gx,gy,(1+rand()*2.4)*u,0,7);ctx.fill();
+  }
+  /* fairway + mowing stripes */
+  fairwayPath();ctx.fillStyle="#4d8a55";ctx.fill();
+  ctx.save();fairwayPath();ctx.clip();
+  for(var b=0;b<10;b++){
+    if(b%2)continue;
+    ctx.fillStyle="rgba(255,255,255,.055)";ctx.beginPath();
+    for(var d3=0;d3<=maxD;d3+=16){
+      var o=-fairwayHalf(d3)+2*fairwayHalf(d3)*b/10;
+      if(d3===0)ctx.moveTo(X(o,d3),Y(d3));else ctx.lineTo(X(o,d3),Y(d3));
+    }
+    for(var d4=maxD;d4>=0;d4-=16){
+      var o2=-fairwayHalf(d4)+2*fairwayHalf(d4)*(b+1)/10;
+      ctx.lineTo(X(o2,d4),Y(d4));
+    }
+    ctx.closePath();ctx.fill();
+  }
+  var shade=ctx.createLinearGradient(0,top,0,base);
+  shade.addColorStop(0,"rgba(220,240,235,.20)");shade.addColorStop(0.5,"rgba(0,0,0,0)");
+  shade.addColorStop(1,"rgba(0,30,16,.22)");
+  ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  fairwayPath();ctx.strokeStyle="rgba(255,255,255,.28)";ctx.lineWidth=Math.max(1,u);ctx.stroke();
+  /* landing target zones */
+  [[100,-9],[150,8],[200,-6],[250,5]].forEach(function(tg){
+    var tx=X(tg[1],tg[0]),ty=Y(tg[0]);
+    [1,0.62,0.3].forEach(function(kk,ki){
+      ctx.strokeStyle=ki===1?"rgba(255,201,77,.8)":"rgba(255,255,255,.5)";
+      ctx.lineWidth=1.6*u;ctx.beginPath();
+      ctx.ellipse(tx,ty,10*W*0.0086*kk,11*(base-top)/maxD*kk,0,0,7);ctx.stroke();
+    });
+  });
+  /* distance arcs from tee + labels on grass */
+  [50,100,150,200,250,300].forEach(function(dist){
+    ctx.strokeStyle="rgba(255,255,255,.45)";ctx.lineWidth=1.3*u;ctx.beginPath();
+    var hw=fairwayHalf(dist);
+    for(var off=-hw;off<=hw;off+=4){
+      var dd=Math.sqrt(Math.max(0,dist*dist-off*off));
+      var x=X(off,dd),y=Y(dd);
+      if(off===-hw)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    ctx.fillStyle="rgba(255,255,255,.85)";ctx.font="800 "+12*u+"px sans-serif";
+    ctx.textAlign="left";ctx.textBaseline="middle";
+    ctx.fillText(dist+" yd",X(hw+2,dist),Y(dist));
+  });
+  ctx.textBaseline="alphabetic";
+  /* target line */
+  ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1.4*u;ctx.setLineDash([6*u,6*u]);
+  ctx.beginPath();ctx.moveTo(cx,base);ctx.lineTo(cx,top);ctx.stroke();ctx.setLineDash([]);
+  /* tree clusters both sides */
+  for(var ti=0;ti<110;ti++){
+    var td2=rand()*maxD,side=rand()<0.5?-1:1,
+        toff=side*(fairwayHalf(td2)+7+rand()*30),
+        tx2=X(toff,td2),ty2=Y(td2),tr2=(7+rand()*13)*u*(1-clamp(td2/maxD,0,1)*0.3);
+    if(tx2<-20||tx2>W+20)continue;
+    ctx.fillStyle="rgba(8,36,20,.45)";ctx.beginPath();
+    ctx.ellipse(tx2+tr2*0.35,ty2+tr2*0.4,tr2,tr2*0.8,0,0,7);ctx.fill();
+    for(var cb=0;cb<6;cb++){
+      ctx.fillStyle=mix([22,66,40],[48,104,60],rand());
+      ctx.beginPath();
+      ctx.arc(tx2+(rand()-0.5)*tr2*1.1,ty2+(rand()-0.5)*tr2*1.1,tr2*(0.42+rand()*0.3),0,7);
+      ctx.fill();
+    }
+    ctx.fillStyle="rgba(140,200,130,.28)";ctx.beginPath();
+    ctx.arc(tx2+tr2*0.28,ty2-tr2*0.3,tr2*0.3,0,7);ctx.fill();
+  }
+  /* tee box */
+  ctx.fillStyle="#55a05e";
+  rr(ctx,X(-13,0),Y(11),X(13,0)-X(-13,0),Y(0)-Y(11),6*u);ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.4)";ctx.lineWidth=Math.max(1,u);ctx.stroke();
+  ballDot(ctx,cx,Y(3),4.6*u,u);
+  /* dispersion ellipse from history */
+  var hist=state.history.filter(function(h){return h.mode!=="putt"&&h.carry;});
+  if(hist.length>=3){
+    var mc=0,mo=0;
+    hist.forEach(function(h){mc+=h.carry;mo+=h.offline||0;});
+    mc/=hist.length;mo/=hist.length;
+    var vc=0,vo=0;
+    hist.forEach(function(h){vc+=Math.pow(h.carry-mc,2);vo+=Math.pow((h.offline||0)-mo,2);});
+    var sc=Math.max(6,Math.sqrt(vc/hist.length)),so=Math.max(3,Math.sqrt(vo/hist.length));
+    ctx.save();ctx.strokeStyle="rgba(255,255,255,.75)";ctx.lineWidth=1.6*u;ctx.setLineDash([5*u,5*u]);
+    ctx.fillStyle="rgba(255,255,255,.07)";
+    ctx.beginPath();
+    ctx.ellipse(X(mo,mc),Y(mc),so*2*W*0.0086,sc*2*(base-top)/maxD,0,0,7);
+    ctx.fill();ctx.stroke();ctx.restore();
+    pill(ctx,clamp(X(mo,mc),90*u,W-90*u),Math.max(24*u,Y(mc)-sc*2*(base-top)/maxD-16*u),
+      "散布範圍 · "+hist.length+" 球",u,"center");
+  }
+  hist.forEach(function(h){
+    ctx.fillStyle="rgba(255,255,255,.8)";ctx.strokeStyle="rgba(10,40,24,.6)";ctx.lineWidth=u;
+    ctx.beginPath();ctx.arc(X(h.offline||0,h.carry),Y(h.carry),3.4*u,0,7);ctx.fill();ctx.stroke();
+  });
+  if(!s||!s.traj){
+    pill(ctx,W/2,H*0.5,"尚無擊球 — 白點為歷史落點",u,"center");
+    return;
+  }
+  var n=Math.max(2,Math.floor(s.traj.length*clamp(p,0,1))),pts=[];
+  for(var i=0;i<n;i++){
+    var q=s.traj[i];pts.push({x:X(q.off*YD,q.d*YD),y:Y(q.d*YD)});
+  }
+  glowLine(ctx,pts,u);
+  ballDot(ctx,pts[pts.length-1].x,pts[pts.length-1].y,4.8*u,u);
+  if(p>=1){
+    var lx=X(s.offline,s.carry),ly=Y(s.carry);
+    [16,10].forEach(function(rad,ri){
+      ctx.strokeStyle=ri?"rgba(255,201,77,.95)":"rgba(255,255,255,.75)";ctx.lineWidth=2*u;
+      ctx.beginPath();ctx.arc(lx,ly,rad*u,0,7);ctx.stroke();
+    });
+    pill(ctx,clamp(lx,96*u,W-96*u),Math.max(26*u,ly-34*u),
+      fmt(s.carry,0)+" yd · 偏差 "+signed(s.offline,1)+" yd",u,"center",TRAJ);
+  }
+  /* HUD */
+  var hw2=Math.min(210*u,W*0.52),hh2=58*u;
+  glass(ctx,12*u,12*u,hw2,hh2,u);
+  ctx.textAlign="left";ctx.fillStyle="rgba(220,238,242,.7)";ctx.font="700 "+10.5*u+"px sans-serif";
+  ctx.fillText("落點",24*u,32*u);
+  ctx.fillStyle="#fff";ctx.font="800 "+21*u+"px sans-serif";
+  ctx.fillText(fmt(s.carry,0)+" yd",24*u,58*u);
+  var carryW=ctx.measureText(fmt(s.carry,0)+" yd").width;
+  ctx.font="700 "+13*u+"px sans-serif";ctx.fillStyle="rgba(230,242,244,.85)";
+  ctx.fillText("偏差 "+signed(s.offline,1)+" yd",24*u+carryW+12*u,58*u);
+}
+
+/* ---- putting green (putt mode only: green + hole + flag) ---- */
+function drawGreen(ctx,W,H,s,p){
+  var vs=viewScale(ctx,W,H),u=vs.u,rand=rng(24680);
+  var rough=ctx.createRadialGradient(W/2,H*0.5,H*0.12,W/2,H*0.52,W*0.78);
+  rough.addColorStop(0,"#2c5c39");rough.addColorStop(1,"#14331f");
+  ctx.fillStyle=rough;ctx.fillRect(0,0,W,H);
+  for(var k=0;k<500;k++){
+    ctx.fillStyle=rand()<0.5?"rgba(14,50,28,.35)":"rgba(115,175,105,.15)";
+    ctx.beginPath();ctx.arc(rand()*W,rand()*H,(1+rand()*2.2)*u,0,7);ctx.fill();
+  }
+  var holeDist=s&&s.holeDist?s.holeDist:parseFloat($("holeDist").value);
+  var roll=s&&s.rollDist?s.rollDist:holeDist;
+  var maxD=Math.max(holeDist,roll)*1.22+0.4;
+  var bx=W*0.13,span=W*0.74,cy=H*0.56;
+  function X(d){return bx+span*d/maxD;}
+  var hx=X(holeDist);
+  /* organic green outline */
+  var gc={x:W*0.5,y:H*0.54},grx=W*0.465,gry=H*0.40;
+  function blobPath(scale){
+    ctx.beginPath();
+    var pts=[];
+    for(var i=0;i<14;i++){
+      var a=i/14*Math.PI*2,
+          wob=1+0.085*Math.sin(a*3+1.2)+0.055*Math.cos(a*5+0.4)+0.03*Math.sin(a*2-0.6);
+      pts.push({x:gc.x+Math.cos(a)*grx*scale*wob,y:gc.y+Math.sin(a)*gry*scale*wob});
+    }
+    for(var j=0;j<pts.length;j++){
+      var cur=pts[j],nxt=pts[(j+1)%pts.length],
+          mx=(cur.x+nxt.x)/2,my=(cur.y+nxt.y)/2;
+      if(j===0)ctx.moveTo(mx,my);
+      var nn=pts[(j+2)%pts.length];
+      ctx.quadraticCurveTo(nxt.x,nxt.y,(nxt.x+nn.x)/2,(nxt.y+nn.y)/2);
+    }
+    ctx.closePath();
+  }
+  /* fringe */
+  blobPath(1.045);ctx.fillStyle="#3f7d49";ctx.fill();
+  blobPath(1.045);ctx.strokeStyle="rgba(255,255,255,.16)";ctx.lineWidth=Math.max(1,u);ctx.stroke();
+  /* green surface */
+  var gg=ctx.createRadialGradient(gc.x-grx*0.3,gc.y-gry*0.45,gry*0.15,gc.x,gc.y,grx*1.05);
+  gg.addColorStop(0,"#63a866");gg.addColorStop(0.55,"#4c9057");gg.addColorStop(1,"#36724a");
+  blobPath(1);ctx.fillStyle=gg;ctx.fill();
+  ctx.save();blobPath(1);ctx.clip();
+  /* mowing stripes */
+  for(var b=0;b<12;b++){
+    if(b%2)continue;
+    ctx.fillStyle="rgba(255,255,255,.05)";
+    ctx.fillRect(gc.x-grx+2*grx*b/12,gc.y-gry-8,2*grx/12,2*gry+16);
+  }
+  /* slope shading + contour lines */
+  var slope=ctx.createRadialGradient(W*0.72,H*0.30,10,W*0.72,H*0.30,W*0.55);
+  slope.addColorStop(0,"rgba(255,246,205,.20)");slope.addColorStop(1,"rgba(255,246,205,0)");
+  ctx.fillStyle=slope;ctx.fillRect(0,0,W,H);
+  var shade2=ctx.createRadialGradient(W*0.18,H*0.86,10,W*0.18,H*0.86,W*0.5);
+  shade2.addColorStop(0,"rgba(6,36,20,.30)");shade2.addColorStop(1,"rgba(6,36,20,0)");
+  ctx.fillStyle=shade2;ctx.fillRect(0,0,W,H);
+  for(var ci=1;ci<=4;ci++){
+    ctx.strokeStyle="rgba(255,255,255,.13)";ctx.lineWidth=Math.max(0.8,u*0.9);
+    ctx.beginPath();
+    ctx.ellipse(gc.x+grx*0.10,gc.y-gry*0.08,grx*ci/4.6,gry*ci/4.6,0,0,7);ctx.stroke();
+  }
+  /* fine dot grid */
+  ctx.fillStyle="rgba(255,255,255,.10)";
+  for(var gx=gc.x-grx;gx<gc.x+grx;gx+=26*u)
+    for(var gy=gc.y-gry;gy<gc.y+gry;gy+=26*u){
+      ctx.beginPath();ctx.arc(gx,gy,1.1*u,0,7);ctx.fill();
+    }
+  ctx.restore();
+  blobPath(1);ctx.strokeStyle="rgba(255,255,255,.30)";ctx.lineWidth=Math.max(1,u);ctx.stroke();
+  /* a few trees outside the green */
+  [[0.045,0.16],[0.955,0.14],[0.06,0.88],[0.95,0.86],[0.5,0.045]].forEach(function(tp,i){
+    var tx=tp[0]*W,ty=tp[1]*H,tr2=(26+((i*37)%14))*u;
+    ctx.fillStyle="rgba(8,36,20,.45)";ctx.beginPath();
+    ctx.ellipse(tx+tr2*0.35,ty+tr2*0.42,tr2,tr2*0.78,0,0,7);ctx.fill();
+    var gr2=rng(500+i*31);
+    for(var cb2=0;cb2<7;cb2++){
+      ctx.fillStyle=mix([22,66,40],[48,104,60],gr2());
+      ctx.beginPath();
+      ctx.arc(tx+(gr2()-0.5)*tr2*1.15,ty+(gr2()-0.5)*tr2*1.15,tr2*(0.4+gr2()*0.32),0,7);
+      ctx.fill();
+    }
+    ctx.fillStyle="rgba(140,200,130,.26)";ctx.beginPath();
+    ctx.arc(tx+tr2*0.28,ty-tr2*0.3,tr2*0.3,0,7);ctx.fill();
+  });
+  /* target line + metre ticks */
+  ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1.4*u;ctx.setLineDash([6*u,6*u]);
+  ctx.beginPath();ctx.moveTo(bx,cy);ctx.lineTo(hx,cy);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="rgba(255,255,255,.85)";ctx.font="700 "+10.5*u+"px sans-serif";ctx.textAlign="center";
+  for(var d=1;d<maxD;d+=1){
+    ctx.fillRect(X(d)-0.7*u,cy-5*u,1.4*u,10*u);
+    ctx.fillText(d+"m",X(d),cy+22*u);
+  }
+  /* hole + flag */
+  ctx.fillStyle="rgba(6,30,18,.45)";ctx.beginPath();
+  ctx.ellipse(hx+3*u,cy+4*u,10*u,4.4*u,0,0,7);ctx.fill();
+  ctx.fillStyle="#07130c";ctx.beginPath();ctx.arc(hx,cy,8.5*u,0,7);ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.75)";ctx.lineWidth=1.6*u;
+  ctx.beginPath();ctx.arc(hx,cy,8.5*u,0,7);ctx.stroke();
+  ctx.strokeStyle="#f2f5f3";ctx.lineWidth=2.4*u;
+  ctx.beginPath();ctx.moveTo(hx,cy);ctx.lineTo(hx,cy-H*0.30);ctx.stroke();
+  ctx.fillStyle="#e5484d";ctx.beginPath();
+  ctx.moveTo(hx,cy-H*0.30);ctx.lineTo(hx+34*u,cy-H*0.30+10*u);ctx.lineTo(hx,cy-H*0.30+20*u);
+  ctx.closePath();ctx.fill();
+  pill(ctx,clamp(hx,70*u,W-70*u),cy+H*0.16,"球洞 "+fmt(holeDist,1)+" m",u,"center");
+  ballDot(ctx,bx,cy,5.4*u,u);
+  pill(ctx,bx+6*u,cy-H*0.13,"起點",u,"center");
+  if(!s||s.mode!=="putt"){
+    pill(ctx,W/2,H*0.30,"切到推桿模式，打一球看滾動軌跡",u,"center");
+    return;
+  }
+  var endX=X(roll),devY=cy-clamp(s.offlineCm,-160,160)/100*(H*0.30);
+  var steps=42,pts=[];
+  for(var i2=0;i2<=steps;i2++){
+    var t=i2/steps*clamp(p,0,1);
+    pts.push({x:bx+(endX-bx)*t,y:cy+(devY-cy)*t*t});
+  }
+  glowLine(ctx,pts,u);
+  /* skid segment: white dashed overlay */
+  var skidX=Math.min(endX,X(s.skid));
+  ctx.save();ctx.strokeStyle="rgba(255,255,255,.9)";ctx.lineWidth=2*u;ctx.setLineDash([4*u,4*u]);
+  ctx.beginPath();ctx.moveTo(bx,cy);ctx.lineTo(Math.min(pts[pts.length-1].x,skidX),cy);ctx.stroke();
+  ctx.restore();
+  var cur=pts[pts.length-1];
+  ctx.fillStyle="rgba(6,30,18,.45)";ctx.beginPath();
+  ctx.ellipse(cur.x+3*u,cur.y+5*u,8*u,3*u,0,0,7);ctx.fill();
+  ballDot(ctx,cur.x,cur.y,5.6*u,u);
+  if(p>=1){
+    ctx.save();ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=1.2*u;ctx.setLineDash([3*u,4*u]);
+    ctx.beginPath();ctx.moveTo(endX,devY);ctx.lineTo(hx,devY);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(hx,devY);ctx.lineTo(hx,cy);ctx.stroke();ctx.restore();
+    [15,9].forEach(function(rad,ri){
+      ctx.strokeStyle=ri?"rgba(255,201,77,.95)":"rgba(255,255,255,.7)";ctx.lineWidth=2*u;
+      ctx.beginPath();ctx.arc(endX,devY,rad*u,0,7);ctx.stroke();
+    });
+    pill(ctx,clamp(endX,110*u,W-110*u),Math.max(28*u,devY-36*u),
+      "滾動 "+fmt(s.rollDist,2)+" m · "+(s.pastHole>=0?"過洞 "+fmt(s.pastHole,2):"不足 "+fmt(-s.pastHole,2))+" m",
+      u,"center",TRAJ);
+    pill(ctx,clamp((endX+hx)/2,90*u,W-90*u),Math.min(H-24*u,Math.max(devY,cy)+38*u),
+      "偏差 "+signed(s.offlineCm,0)+" cm · skid "+fmt(s.skid,2)+" m",u,"center");
+  }
+  /* HUD */
+  var hw=Math.min(300*u,W*0.86),hh=56*u;
+  glass(ctx,12*u,12*u,hw,hh,u);
+  ctx.textAlign="left";ctx.textBaseline="middle";
+  var items=[["初速",fmt(s.ballSpeed,1)+" mph"],["方向",signed(s.direction,1)+"°"],["桿面",signed(s.face,1)+"°"]];
+  items.forEach(function(it,i){
+    var x=24*u+i*(hw/3);
+    ctx.fillStyle="rgba(220,238,242,.68)";ctx.font="600 "+10*u+"px sans-serif";
+    ctx.fillText(it[0],x,12*u+15*u);
+    ctx.fillStyle="#fff";ctx.font="800 "+16*u+"px sans-serif";
+    ctx.fillText(it[1],x,12*u+37*u);
+  });
+  ctx.textBaseline="alphabetic";
+}
+
+/* ---------- camera + motion tracking ---------- */
+var sample=document.createElement("canvas");sample.width=320;sample.height=180;
+var prevData=null,lastFrameT=0,impactPending=null;
+function startCamera(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    showMsg("這個瀏覽器不支援即時攝影機。請用 HTTPS 網址開啟（例如 GitHub Pages），或改用上傳影片。");return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},
+    width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:240,min:24}},audio:false})
+  .then(function(stream){
+    state.stream=stream;
+    var v=$("cam");v.srcObject=stream;
+    $("camEmpty").style.display="none";
+    $("camDot").className="dot live";$("camState").textContent="即時影像中";
+    $("armBtn").disabled=false;$("startCamBtn").textContent="重新開啟攝影機";
+    showMsg("");
+    var track=stream.getVideoTracks()[0];
+    if(track&&track.getSettings){
+      var st=track.getSettings();
+      if(st.frameRate)$("fpsVal").textContent=Math.round(st.frameRate)+" fps（裝置回報）";
+    }
+    requestAnimationFrame(frameLoop);
+  }).catch(function(err){
+    showMsg("無法開啟攝影機（"+(err&&err.name?err.name:"未知錯誤")+"）。請確認已允許權限，並以 HTTPS 網址開啟；也可以先用上傳影片或示範擊球。");
+  });
+}
+function frameLoop(now){
+  if(!state.stream)return;
+  requestAnimationFrame(frameLoop);
+  var v=$("cam");
+  if(v.readyState<2)return;
+  state.frames++;
+  if(now-state.fpsT>=1000){
+    state.fps=Math.round(state.frames*1000/(now-state.fpsT));
+    state.frames=0;state.fpsT=now;
+    $("fpsVal").textContent=state.fps+" fps";
+  }
+  if(state.armed){
+    var buf=Math.min(10,(now-state.bufStart)/1000);
+    $("bufVal").textContent=buf.toFixed(1)+" 秒";
+    if(now-state.snapT>100){state.snapT=now;takeSnapshot(v,now);}
+    analyzeFrame(v,now);
+  }
+  drawOverlay();
+}
+function takeSnapshot(v,now){
+  var c=document.createElement("canvas");c.width=480;c.height=270;
+  c.getContext("2d").drawImage(v,0,0,480,270);
+  state.snapshots.push({t:now,url:c.toDataURL("image/jpeg",0.55)});
+  while(state.snapshots.length&&now-state.snapshots[0].t>10000)state.snapshots.shift();
+}
+function analyzeFrame(v,now){
+  var ctx=sample.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(v,0,0,320,180);
+  var img;
+  try{img=ctx.getImageData(0,0,320,180);}catch(e){return;}
+  var data=img.data;
+  if(prevData){
+    var sens=parseFloat($("sens").value);
+    var thresh=70-sens*0.45;
+    var bx=state.ball.x*320,by=state.ball.y*180;
+    var near=0,nearN=0,sumX=0,sumY=0,n=0,clubX=0,clubY=0,clubN=0;
+    for(var y=2;y<178;y+=2){
+      for(var x=2;x<318;x+=2){
+        var i=(y*320+x)*4;
+        var diff=Math.abs(data[i]-prevData[i])+Math.abs(data[i+1]-prevData[i+1])+Math.abs(data[i+2]-prevData[i+2]);
+        if(diff>thresh*3){
+          var dx=x-bx,dy=y-by;
+          if(dx*dx+dy*dy<28*28){near+=diff;nearN++;}
+          if(x>bx-6){sumX+=x;sumY+=y;n++;}
+          if(x<bx-8&&Math.abs(y-by)<70){clubX+=x;clubY+=y;clubN++;}
+        }
+      }
+    }
+    if(clubN>14){
+      var cp={x:clubX/clubN/320,y:clubY/clubN/180,t:now};
+      state.club={x:cp.x,y:cp.y};
+      state.preClub.push(cp);
+      state.preClub=state.preClub.filter(function(q){return now-q.t<700;});
+    }
+    if(!impactPending&&now>state.cooldownUntil){
+      var energy=nearN;
+      var need=90-sens*0.7;
+      if(energy>need&&clubN>8){
+        impactPending={t:now,points:[]};
+        $("hudState").textContent="偵測到擊球…";
+      }
+    }
+    if(impactPending){
+      if(n>6){
+        var pt={x:sumX/n/320,y:sumY/n/180,t:now};
+        impactPending.points.push(pt);
+        state.trail.push(pt);
+      }
+      if(now-impactPending.t>420){
+        var pts=impactPending.points.slice();
+        var clubPts=state.preClub.slice();
+        impactPending=null;
+        finishImpact(pts,clubPts,"即時追蹤");
+      }
+    }
+  }
+  prevData=new Uint8ClampedArray(data);
+}
+function velocityFromPoints(pts){
+  if(!pts||pts.length<2)return null;
+  var a=pts[0],b=pts[pts.length-1],dt=(b.t-a.t)/1000;
+  if(dt<0.02)return null;
+  return {vx:(b.x-a.x)/dt,vy:(b.y-a.y)/dt,dt:dt};
+}
+function finishImpact(pts,clubPts,source){
+  state.cooldownUntil=performance.now()+2500;
+  state.impactAt=performance.now();
+  var frameW=parseFloat($("frameWidth").value);
+  var aspect=16/9, frameH=frameW/aspect;
+  var vel=velocityFromPoints(pts);
+  var clubVel=velocityFromPoints(clubPts);
+  var ballSpeed,launch;
+  if(vel&&Math.abs(vel.vx)>0.05){
+    var vxms=vel.vx*frameW, vyms=-vel.vy*frameH;
+    ballSpeed=clamp(Math.sqrt(vxms*vxms+vyms*vyms)*MPH,state.mode==="putt"?0.5:25,state.mode==="putt"?14:195);
+    launch=clamp(Math.atan2(vyms,Math.abs(vxms))*180/Math.PI,-2,45);
+  }else{
+    ballSpeed=state.mode==="putt"?4.2:118; launch=state.mode==="putt"?0:16;
+    showMsg("已擷取擊球片段，但球的移動軌跡不夠清楚，球速先用預設值。請用右側「手動修正」調整，或把畫面寬度校正得更準、靠近一點再打。");
+  }
+  var clubSpeed=clubVel?clamp(Math.abs(clubVel.vx)*frameW*MPH*0.9,5,140):ballSpeed/1.38;
+  var attack=clubVel?clamp(Math.atan2(-clubVel.vy*frameH,Math.abs(clubVel.vx)*frameW)*180/Math.PI,-12,10):-3;
+  var shot={
+    id:Date.now(),time:Date.now(),mode:state.mode,club:$("clubSel").value,source:source,
+    ballSpeed:ballSpeed,launch:state.mode==="putt"?0:launch,
+    direction:0,clubSpeed:state.mode==="putt"?clamp(clubSpeed,0.5,10):clubSpeed,
+    attack:attack,path:0,face:0,dynLoft:clamp(launch+9,4,48),tempo:0
+  };
+  commitShot(shot);
+  captureReplay();
+  setView(state.mode==="putt"?"green":"range");
+  animateSim();
+  $("hudState").textContent="已擷取，待命中";
+  state.trail=[];
+  setTimeout(function(){ if(state.armed&&state.view!=="live")return; },10);
+}
+function captureReplay(){
+  var now=performance.now();
+  state.replayFrames=state.snapshots.filter(function(s){return now-s.t<6500;});
+  var rv=$("replayVideo"),ri=$("replayImg");
+  if(state.recorder&&state.recorder.state==="recording"){
+    var rec=state.recorder;
+    setTimeout(function(){ if(rec.state==="recording")rec.stop(); },1600);
+  }else if(state.replayFrames.length){
+    rv.style.display="none";ri.style.display="block";
+    state.replayIdx=0;state.replayPlaying=true;
+    $("replayInfo").textContent=state.replayFrames.length+" 格 · 擊球前後片段";
+    playSnapshots();
+  }else{
+    $("replayInfo").textContent="尚無片段（開啟攝影機待命後自動擷取）";
+  }
+}
+function playSnapshots(){
+  if(state.view!=="split"&&state.view!=="live")return;
+  var frames=state.replayFrames;
+  if(!frames.length)return;
+  var ri=$("replayImg");
+  ri.src=frames[state.replayIdx%frames.length].url;
+  $("replayScrub").value=Math.round(1000*(state.replayIdx%frames.length)/frames.length);
+  if(state.replayPlaying){
+    state.replayIdx++;
+    setTimeout(playSnapshots,100/parseFloat($("replaySpeed").value)*0.25);
+  }
+}
+function startRecorder(){
+  if(!state.stream||typeof MediaRecorder==="undefined")return;
+  var mime=["video/mp4","video/webm;codecs=vp9","video/webm"].filter(function(m){
+    try{return MediaRecorder.isTypeSupported(m);}catch(e){return false;}
+  })[0];
+  try{
+    state.recChunks=[];state.recStart=performance.now();
+    var rec=new MediaRecorder(state.stream,mime?{mimeType:mime}:undefined);
+    state.recorder=rec;
+    rec.ondataavailable=function(e){if(e.data&&e.data.size)state.recChunks.push(e.data);};
+    rec.onstop=function(){
+      if(!state.recChunks.length)return;
+      var blob=new Blob(state.recChunks,{type:rec.mimeType||"video/webm"});
+      var rv=$("replayVideo"),ri=$("replayImg");
+      ri.style.display="none";rv.style.display="block";
+      rv.src=URL.createObjectURL(blob);
+      rv.playbackRate=parseFloat($("replaySpeed").value);
+      rv.onloadedmetadata=function(){
+        var dur=rv.duration||0;
+        if(isFinite(dur)&&dur>3)rv.currentTime=Math.max(0,dur-5.5);
+        rv.play().catch(function(){});
+      };
+      $("replayInfo").textContent="擊球前後片段 · "+$("replaySpeed").value+"×";
+      if(state.armed)setTimeout(startRecorder,300);
+    };
+    rec.start(250);
+    /* bound memory: restart every 25s while merely waiting */
+    setTimeout(function(){
+      if(state.armed&&state.recorder===rec&&rec.state==="recording"&&performance.now()>state.cooldownUntil-2000){
+        rec.onstop=function(){startRecorder();};
+        rec.stop();
+      }
+    },25000);
+  }catch(e){state.recorder=null;}
+}
+function drawOverlay(){
+  var c=$("overlay"),pane=$("livePane");
+  var r=pane.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+  if(c.width!==Math.round(r.width*dpr)){c.width=r.width*dpr;c.height=r.height*dpr;}
+  var ctx=c.getContext("2d"),W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  if(!state.stream)return;
+  var bx=state.ball.x*W,by=state.ball.y*H;
+  /* target direction line */
+  ctx.strokeStyle="rgba(56,200,232,.75)";ctx.lineWidth=2;ctx.setLineDash([8,7]);
+  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(W*0.97,by);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#38c8e8";ctx.font="700 "+Math.max(12,H*0.03)+"px sans-serif";
+  ctx.fillText("目標方向 →",W*0.8,by-10);
+  /* impact zone */
+  ctx.strokeStyle="rgba(255,210,62,.55)";ctx.lineWidth=1.5;
+  ctx.strokeRect(bx-W*0.09,by-H*0.16,W*0.18,H*0.32);
+  /* ball marker */
+  ctx.strokeStyle="#35e0a1";ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.arc(bx,by,Math.max(13,H*0.035),0,7);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(bx-20,by);ctx.lineTo(bx+20,by);
+  ctx.moveTo(bx,by-20);ctx.lineTo(bx,by+20);ctx.stroke();
+  ctx.fillStyle="#35e0a1";ctx.fillText("球",bx+18,by-14);
+  /* club marker */
+  var cx2=state.club.x*W,cy2=state.club.y*H;
+  ctx.strokeStyle="#ffb648";ctx.beginPath();
+  ctx.arc(cx2,cy2,Math.max(11,H*0.03),0,7);ctx.stroke();
+  ctx.fillStyle="#ffb648";ctx.fillText("桿頭",cx2+14,cy2-12);
+  /* trail */
+  if(state.trail.length>1){
+    ctx.strokeStyle="#ffd23e";ctx.lineWidth=3;ctx.beginPath();
+    state.trail.forEach(function(q,i){
+      if(i===0)ctx.moveTo(q.x*W,q.y*H);else ctx.lineTo(q.x*W,q.y*H);
+    });ctx.stroke();
+  }
+}
+
+/* ---------- views & controls ---------- */
+function setView(view){
+  state.view=view;
+  Array.prototype.forEach.call($("viewTabs").querySelectorAll("button"),function(b){
+    b.classList.toggle("on",b.dataset.view===view);
+  });
+  var stage=$("stage");
+  stage.classList.toggle("split",view==="split");
+  $("livePane").classList.toggle("hidden",view!=="live");
+  $("replayPane").classList.toggle("hidden",view!=="split");
+  $("simPane").classList.toggle("hidden",!(view==="range"||view==="side"||view==="top"||view==="green"||view==="split"));
+  $("dataPane").classList.toggle("hidden",view!=="data");
+  $("replayBar").classList.toggle("show",view==="split");
+  if(view==="range"||view==="side"||view==="top"||view==="green"||view==="split"){
+    requestAnimationFrame(function(){drawSim(1);});
+  }
+  if(view==="split")playSnapshots();
+}
+$("viewTabs").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  setView(b.dataset.view);
+  if(b.dataset.view!=="live"&&b.dataset.view!=="data")animateSim();
+});
+function setMode(mode){
+  state.mode=mode;
+  $("modeFull").classList.toggle("on",mode==="full");
+  $("modePutt").classList.toggle("on",mode==="putt");
+  $("puttFields").style.display=mode==="putt"?"block":"none";
+  if(mode==="putt"){$("clubSel").value="Putter";$("frameWidth").value=3.2;}
+  else if($("clubSel").value==="Putter"){$("clubSel").value="7i";$("frameWidth").value=2.4;}
+  $("frameWidthVal").textContent=parseFloat($("frameWidth").value).toFixed(1);
+}
+$("modeFull").addEventListener("click",function(){setMode("full");});
+$("modePutt").addEventListener("click",function(){setMode("putt");setView("green");});
+$("startCamBtn").addEventListener("click",startCamera);
+$("startCamBtn2").addEventListener("click",startCamera);
+$("armBtn").addEventListener("click",function(){
+  state.armed=!state.armed;
+  var b=$("armBtn");
+  if(state.armed){
+    state.bufStart=performance.now();state.snapshots=[];prevData=null;
+    b.textContent="停止待命";b.classList.add("warn");
+    $("camDot").className="dot armed";$("camState").textContent="持續待命，偵測擊球中";
+    $("hudState").textContent="待命中 — 打吧";
+    startRecorder();
+    showMsg("");
+  }else{
+    b.textContent="開始待命";b.classList.remove("warn");
+    $("camDot").className="dot live";$("camState").textContent="即時影像中";
+    $("hudState").textContent="待機";$("bufVal").textContent="0.0 秒";
+    if(state.recorder&&state.recorder.state==="recording"){state.recorder.onstop=null;state.recorder.stop();}
+  }
+});
+$("manualBtn").addEventListener("click",function(){
+  if(state.stream&&state.armed){
+    finishImpact(state.trail.slice(),state.preClub.slice(),"手動觸發");
+  }else if(state.stream){
+    showMsg("先按「開始待命」讓系統持續緩衝，手動觸發才能擷取擊球前後片段。");
+  }else{
+    showMsg("尚未開啟攝影機。先開啟攝影機並待命，或用上傳影片／示範擊球。");
+  }
+});
+$("demoBtn").addEventListener("click",function(){
+  var putt=state.mode==="putt";
+  var shot=putt?{
+    id:Date.now(),time:Date.now(),mode:"putt",club:"Putter",source:"示範",
+    ballSpeed:4.6,launch:0,direction:0.8,clubSpeed:3.9,attack:0,path:0.4,face:0.6,dynLoft:2,tempo:0
+  }:{
+    id:Date.now(),time:Date.now(),mode:"full",club:$("clubSel").value==="Putter"?"7i":$("clubSel").value,source:"示範",
+    ballSpeed:118,launch:16.5,direction:1.2,clubSpeed:86,attack:-3.2,path:1.5,face:0.8,dynLoft:24,tempo:0
+  };
+  commitShot(shot);
+  showMsg("這是示範數據，用來確認畫面與視窗切換；真實擊球請開啟攝影機待命。");
+  setView(putt?"green":"range");animateSim();
+});
+$("livePane").addEventListener("click",function(e){
+  if(!state.stream)return;
+  var r=$("livePane").getBoundingClientRect();
+  state.ball.x=clamp((e.clientX-r.left)/r.width,0.02,0.98);
+  state.ball.y=clamp((e.clientY-r.top)/r.height,0.02,0.98);
+  $("hudBall").textContent="球位已設定";
+  drawOverlay();
+});
+$("setBallBtn").addEventListener("click",function(){
+  setView("live");
+  showMsg(state.stream?"點一下即時畫面中球的位置即可設定球位。":"先開啟攝影機，再點畫面設定球位。");
+});
+$("resetBallBtn").addEventListener("click",function(){
+  state.ball={x:0.42,y:0.72};$("hudBall").textContent="球位已重置";drawOverlay();
+});
+[["frameWidth","frameWidthVal",1],["sens","sensVal",0],["holeDist","holeDistVal",1],["stimp","stimpVal",1]]
+.forEach(function(cfg){
+  $(cfg[0]).addEventListener("input",function(){
+    $(cfg[1]).textContent=parseFloat(this.value).toFixed(cfg[2]);
+    if(state.shot&&state.shot.mode==="putt"){simulatePutt(state.shot);renderTiles();drawSim(1);}
+  });
+});
+$("clubSel").addEventListener("change",function(){
+  if(this.value==="Putter")setMode("putt");
+});
+$("uploadBtn").addEventListener("click",function(){$("uploadInput").click();});
+$("uploadInput").addEventListener("change",function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  var rv=$("replayVideo"),ri=$("replayImg");
+  ri.style.display="none";rv.style.display="block";
+  rv.src=URL.createObjectURL(f);rv.loop=true;
+  rv.playbackRate=parseFloat($("replaySpeed").value);
+  rv.play().catch(function(){});
+  $("replayInfo").textContent="上傳影片："+f.name;
+  setView("split");
+  showMsg("上傳影片已載入重播。自動追蹤以即時影像為主；這支影片的數據請用「手動修正」滑桿對照畫面調整，或先按示範擊球產生一筆再修正。");
+});
+$("replayPlay").addEventListener("click",function(){
+  var rv=$("replayVideo");
+  if(rv.style.display!=="none"&&rv.src){
+    if(rv.paused){rv.play();this.textContent="暫停";}else{rv.pause();this.textContent="播放";}
+  }else{
+    state.replayPlaying=!state.replayPlaying;
+    this.textContent=state.replayPlaying?"暫停":"播放";
+    if(state.replayPlaying)playSnapshots();
+  }
+});
+$("replaySpeed").addEventListener("change",function(){
+  $("replayVideo").playbackRate=parseFloat(this.value);
+});
+$("replayScrub").addEventListener("input",function(){
+  var rv=$("replayVideo");
+  if(rv.style.display!=="none"&&rv.duration&&isFinite(rv.duration)){
+    rv.currentTime=rv.duration*this.value/1000;
+  }else if(state.replayFrames.length){
+    state.replayIdx=Math.floor(state.replayFrames.length*this.value/1000);
+    $("replayImg").src=state.replayFrames[state.replayIdx].url;
+  }
+});
+$("backLive").addEventListener("click",function(){setView("live");});
+function download(name,content,type){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type:type}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+}
+$("exportBtn").addEventListener("click",function(){
+  download("index.html","<!doctype html>\n"+document.documentElement.outerHTML,"text/html");
+  showMsg("已匯出單一 index.html。把它放進 GitHub repository 並開啟 GitHub Pages，就能用網址在手機開啟（HTTPS 才能用攝影機）。");
+});
+$("exportJsonBtn").addEventListener("click",function(){
+  download("shots.json",JSON.stringify(state.history,null,2),"application/json");
+});
+$("clearHistBtn").addEventListener("click",function(){
+  state.history=[];saveHistory();renderHistory();drawSim(1);
+});
+window.addEventListener("resize",function(){drawSim(1);drawOverlay();});
+
+/* init */
+renderTiles();buildSliders();renderHistory();
+if(state.history.length){
+  var last=JSON.parse(JSON.stringify(state.history[0]));
+  state.mode=last.mode==="putt"?"putt":"full";setMode(state.mode);
+  finalizeShot(last);
+}
+setView("live");
+</script>
+</body>
+</html>
